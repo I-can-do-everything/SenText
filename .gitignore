@@ -1,0 +1,28 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual / Conda / Mamba environments
+.env/
+.venv/
+env/
+venv/
+textsense/
+*.conda
+*.mamba
+
+# NLP / ML cache
+.nltk_data/
+.spacy/
+*.model
+
+# OS files
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log

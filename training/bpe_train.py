@@ -4,9 +4,10 @@ BPE starts with every word split into characters and repeatedly glues together
 the most common neighbouring pair, until the vocabulary is the size we want.
 
 The obvious way to do that recounts every pair in the corpus after each merge.
-With 16,000 merges over a few hundred thousand distinct words that takes
-hours. ``train`` instead keeps the pair counts between merges and only touches
-the words a merge actually changes. ``train_naive`` is the obvious way, kept
+The shipped vocabulary took 15,642 merges over 555,416 distinct words, which
+done that way is close to 9 billion word visits in Python. ``train`` instead
+keeps the pair counts between merges and only touches the words a merge
+actually changes. ``train_naive`` is the obvious way, kept
 here because the tests check the fast one against it.
 
 Usage:

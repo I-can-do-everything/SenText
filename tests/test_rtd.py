@@ -46,11 +46,10 @@ CPU = torch.device("cpu")
 def corpus_path(tmp_path: Path) -> Path:
     """400 documents, each drawn from one of four groups of tokens.
 
-    A token from another group does not belong, which is something a
-    detector can learn. The earlier fixture (each token is the last one plus
-    one) suits a model that fills in blanks but is a poor test of a detector:
-    spotting a wrong token there means comparing two arbitrary symbols for
-    equality, which a network this small learns very slowly.
+    A token from another group does not belong, which a small detector
+    learns in about a thousand steps when the replacements are random. On
+    the other fixture (each token is the last one plus one) the same
+    detector needs several thousand.
     """
     rng = np.random.default_rng(0)
     tokens: list[int] = []
@@ -109,12 +108,16 @@ def test_sampling_follows_the_probabilities_and_is_not_argmax() -> None:
     assert share < 0.95
 
 
-def test_sampling_from_half_precision_logits_stays_finite() -> None:
+def test_sampling_accepts_half_precision_logits() -> None:
+    """Under mixed precision the logits arrive as 16 bit floats.
+
+    This only shows such input is handled and still follows the
+    probabilities. It does not prove the 32 bit cast is needed: on a CPU the
+    same assertions hold without it.
+    """
     torch.manual_seed(0)
-    logits = (torch.randn(500, VOCAB) * 20).half()
-    sampled = sample_tokens(logits)
-    assert sampled.min() >= 0 and sampled.max() < VOCAB
-    assert len(sampled.unique()) > 1
+    counts = torch.bincount(sample_tokens(torch.zeros(4000, 8).half()), minlength=8)
+    assert counts.min() > 350 and counts.max() < 650
 
 
 def test_a_guess_equal_to_the_original_is_labelled_original(monkeypatch) -> None:
@@ -229,9 +232,13 @@ def test_discriminator_learns_to_spot_tokens_that_do_not_belong(
     """With the generator swapped for random guesses, so the task stays the same throughout.
 
     A real generator soon learns the groups and only makes mistakes inside the
-    right group, which nothing can detect. That makes the discriminator's
-    score depend on how far the generator has got, and a test built on it
-    flaky. Random replacements land in the wrong group three times in four.
+    right group, which nothing can detect. On these toy corpora the
+    discriminator's F1 then stays near zero, so a test built on the real
+    generator would show nothing. Random replacements land in the wrong
+    group three times in four.
+
+    What this does not show: that the discriminator learns from the real
+    generator's guesses. Only a run on real text can show that.
     """
     monkeypatch.setattr(
         "training.pretrain.sample_tokens",
@@ -242,9 +249,29 @@ def test_discriminator_learns_to_spot_tokens_that_do_not_belong(
     before = trainer.evaluate()
     trainer.run()
     after = trainer.evaluate()
+    # Over three seeds at 1,000 steps: F1 0.62 to 0.82, precision 0.94 to
+    # 0.98, loss 0.74 down to 0.15 to 0.24. The bars leave room for that spread.
     assert after["validation_discriminator_loss"] < before["validation_discriminator_loss"] / 2
     assert after["validation_precision"] > 0.8
-    assert after["validation_f1"] > 0.6
+    assert after["validation_f1"] > 0.4
+
+
+def test_evaluating_does_not_change_the_run(corpus_path: Path) -> None:
+    """How often a run stops to evaluate must not alter its weights."""
+    quiet = TrainConfig(steps=24, batch_size=8, warmup_steps=5, objective="rtd")
+    chatty = dataclasses.replace(quiet, log_every=4, eval_every=4, eval_batches=3)
+    # Each trainer is built and run before the next is built: building one
+    # seeds the random number stream, so two built side by side would start
+    # their runs from different points in it.
+    first = Trainer(Corpus(corpus_path, 16, seed=0), TINY, quiet, None, CPU)
+    first.run()
+    second = Trainer(Corpus(corpus_path, 16, seed=0), TINY, chatty, None, CPU)
+    second.run()
+    for (name, a), (_, b) in zip(
+        first.model.state_dict().items(), second.model.state_dict().items(), strict=True
+    ):
+        assert torch.equal(a, b), name
+    assert second.evaluate() == second.evaluate()
 
 
 def test_resumed_run_matches_an_uninterrupted_one(corpus_path: Path, tmp_path: Path) -> None:

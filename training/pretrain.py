@@ -192,8 +192,10 @@ def sample_tokens(logits: Tensor) -> Tensor:
 
     This is the Gumbel max trick: add a particular kind of random noise to
     the logits and take the largest. It is exactly equivalent to sampling
-    from the softmax and runs on every device. The cast to 32 bit floats
-    matters: in 16 bits the noise overflows to infinity.
+    from the softmax and runs on every device. The noise is made in 32 bit
+    floats whatever the logits are: in 16 bits the random numbers sit on a
+    coarse grid and the two bounds below round to exactly 0 and 1, where
+    the logarithms are infinite.
     """
     logits = logits.float()
     uniform = torch.rand_like(logits).clamp(min=1e-9, max=1.0 - 1e-7)
@@ -405,12 +407,26 @@ class Trainer:
     @torch.no_grad()
     def evaluate(self) -> dict[str, float]:
         self.model.eval()
-        totals: dict[str, float] = {}
-        for index in range(self.config.eval_batches):
-            corrupted, mask, chosen, ids = self._prepare(index, Corpus.VALIDATION)
-            _, metrics = self.model(corrupted, mask, chosen, ids)
-            for key, value in metrics.items():
-                totals[key] = totals.get(key, 0.0) + value / self.config.eval_batches
+        # Replaced token detection draws random guesses during evaluation
+        # too. Left alone, that would move the random number stream training
+        # relies on, and how often a run evaluates would change its weights.
+        # So evaluation gets its own fixed seed and the stream is put back
+        # afterwards. (PyTorch offers no way to read the Apple GPU's stream,
+        # so there it cannot be put back.)
+        saved = torch.get_rng_state()
+        saved_cuda = torch.cuda.get_rng_state_all() if self.device.type == "cuda" else None
+        torch.manual_seed(self.config.seed)
+        try:
+            totals: dict[str, float] = {}
+            for index in range(self.config.eval_batches):
+                corrupted, mask, chosen, ids = self._prepare(index, Corpus.VALIDATION)
+                _, metrics = self.model(corrupted, mask, chosen, ids)
+                for key, value in metrics.items():
+                    totals[key] = totals.get(key, 0.0) + value / self.config.eval_batches
+        finally:
+            torch.set_rng_state(saved)
+            if saved_cuda is not None:
+                torch.cuda.set_rng_state_all(saved_cuda)
         return {f"validation_{key}": value for key, value in totals.items()}
 
     def save(self, path: Path) -> None:

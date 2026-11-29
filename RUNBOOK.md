@@ -70,7 +70,7 @@ uv run python -m training.bpe_train data/corpus.txt --max-lines 1500000 --out sr
 ## 3. Measure the speed
 
 ```bash
-PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark
+PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark --objective mlm
 ```
 
 This prints tokens per second and how many steps fit in 3.5, 9, 18 and 24
@@ -88,7 +88,7 @@ of stopping.
 Replace 100000 with the step count you picked:
 
 ```bash
-PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --run-dir runs/mlm --steps 100000
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --objective mlm --steps 100000
 ```
 
 `caffeinate -i` keeps a Mac from going to sleep while the command runs.
@@ -96,6 +96,7 @@ Keep it plugged in. On Linux, leave `caffeinate -i` out.
 
 While it runs:
 
+- Checkpoints and the log go to `runs/mlm/`.
 - A line is printed every 50 steps and saved to `runs/mlm/log.jsonl`.
   The loss should fall. Every 1,000 steps the line also has
   `validation_masked_accuracy`, the share of hidden tokens it gets right
@@ -106,7 +107,37 @@ While it runs:
   number on resume is refused, because the learning rate schedule
   depends on it.
 
-## 5. Check that it is learning something useful
+## 5. Pretrain a second way on Colab: replaced token detection
+
+The same script trains with a second method (`--objective rtd`). A small
+generator network fills in the hidden tokens and the encoder learns to
+say, for every token, whether it is the original or a replacement. The
+two runs use the same data and the same encoder shape, so their results
+can be compared directly.
+
+Open `notebooks/pretrain_colab.ipynb` in Colab (File, Open notebook,
+GitHub, then this repository), set the runtime to a T4 GPU, and run the
+cells from the top. The notebook mounts Google Drive and keeps the
+checkpoints and the encoded corpus there, so a session that ends early
+loses at most 2,000 steps. To carry on, open it again and run every cell.
+
+The log for this method has more columns. The ones to watch:
+
+- `masked_accuracy` is the generator's. It should rise, but slowly; the
+  generator is small on purpose.
+- `f1` is how well the discriminator finds replaced tokens. Do not judge
+  it by accuracy: about nine tokens in ten are originals, so always
+  answering "original" scores 90% while finding nothing. `f1` is 0 for
+  that case. It can stay near 0 for the first few thousand steps.
+- `replaced_share` is the fraction of tokens the generator got wrong.
+
+It also runs anywhere else, for example:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain train --objective rtd --steps 100000
+```
+
+## 6. Check that it is learning something useful
 
 This can be run at any time, also while training is still going:
 
@@ -120,7 +151,7 @@ PASS when the pretrained one is clearly better on both. A FAIL after
 several thousand steps means something is wrong with pretraining, however
 good the loss looks.
 
-## 6. Save the results
+## 7. Save the results
 
 Checkpoints stay on the machine (`runs/` is not tracked by git). The logs
 are small and go in the repo:

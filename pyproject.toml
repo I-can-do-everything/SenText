@@ -42,6 +42,8 @@ exclude-newer = "2026-11-26T00:00:00Z"
 line-length = 100
 target-version = "py312"
 src = ["src", "tests", "."]
+# Notebook cells are mostly shell commands, which cannot be wrapped at 100 columns.
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]

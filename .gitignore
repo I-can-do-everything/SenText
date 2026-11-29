@@ -8,7 +8,6 @@ __pycache__/
 .venv/
 env/
 venv/
-textsense/
 *.conda
 *.mamba
 
@@ -26,3 +25,17 @@ textsense/
 
 # Logs
 *.log
+
+# Build and tool caches
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Training data and checkpoints stay on the machine that made them
+data/
+checkpoints/
+runs/
+*.pt

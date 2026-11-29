@@ -1,0 +1,53 @@
+[project]
+name = "sentext"
+version = "0.1.0.dev0"
+description = "Profile a text dataset on your own machine: sentiment, emotion, tone, themes and data quality in one report."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{ name = "Murtaza Qureshi" }]
+keywords = ["nlp", "text", "profiling", "sentiment", "data quality"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/I-can-do-everything/TextSense"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.4"]
+
+[build-system]
+requires = ["hatchling>=1.33"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sentext"]
+
+[tool.uv]
+# Nothing published in the last few days gets resolved. A bad release of a
+# real package is usually caught and pulled inside that window.
+exclude-newer = "2026-11-26T00:00:00Z"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

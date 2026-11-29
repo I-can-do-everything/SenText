@@ -1,10 +1,19 @@
+import json
 from pathlib import Path
 
 import numpy as np
 
 from sentext.bpe import SEP_ID, Tokenizer
 from training.bpe_train import count_words, train
-from training.data import amazon_text, encode_corpus, filter_corpus, fingerprint, offsets_path
+from training.data import (
+    amazon_text,
+    encode_corpus,
+    file_sha256,
+    filter_corpus,
+    fingerprint,
+    meta_path,
+    offsets_path,
+)
 
 LINES = [
     "The battery lasts all day.",
@@ -50,6 +59,10 @@ def test_encoded_corpus_can_be_read_back_document_by_document(tmp_path: Path) ->
     out = tmp_path / "corpus.bin"
 
     encode_corpus(corpus, tokenizer_path, out, workers=2)
+
+    meta = json.loads(meta_path(out).read_text(encoding="utf-8"))
+    assert meta["tokenizer_sha256"] == file_sha256(tokenizer_path)
+    assert meta["documents"] == len(LINES)
 
     tokens = np.fromfile(out, dtype=np.uint16)
     offsets = np.load(offsets_path(out))

@@ -29,7 +29,7 @@ import torch.nn.functional as F
 from torch import Tensor, nn
 
 from sentext.bpe import CLS_ID, MASK_ID, PAD_ID, SEP_ID, SPECIAL_TOKENS, Tokenizer
-from training.data import DATA_DIR, TOKENIZER_PATH, offsets_path
+from training.data import DATA_DIR, TOKENIZER_PATH, file_sha256, meta_path, offsets_path
 from training.encoder import Encoder, EncoderConfig, MaskedTokenHead
 
 FIRST_NORMAL_ID = len(SPECIAL_TOKENS)
@@ -45,10 +45,15 @@ class TrainConfig:
     mask_rate: float = 0.15
     grad_clip: float = 1.0
     seed: int = 0
+    # Hash of the tokenizer file the corpus was encoded with. Empty in tests.
+    tokenizer_sha256: str = ""
     log_every: int = 50
     eval_every: int = 1_000
     checkpoint_every: int = 500
     eval_batches: int = 20
+
+
+RESUMABLE_SETTINGS = {"log_every", "eval_every", "checkpoint_every", "eval_batches"}
 
 
 class Corpus:
@@ -294,11 +299,23 @@ class Trainer:
         state = torch.load(path, map_location=self.device, weights_only=False)
         if state["encoder_config"] != self.encoder_config.to_dict():
             raise ValueError("checkpoint was made with a different model shape")
-        if state["train_config"]["steps"] != self.config.steps:
+        saved, wanted = state["train_config"], asdict(self.config)
+        if saved["steps"] != wanted["steps"]:
             raise ValueError(
-                f"checkpoint was planned for {state['train_config']['steps']} steps, "
-                f"not {self.config.steps}; the learning rate schedule depends on it"
+                f"checkpoint was planned for {saved['steps']} steps, "
+                f"not {wanted['steps']}; the learning rate schedule depends on it"
             )
+        # How often to log or save can change between sessions. Anything that
+        # changes what the model sees or how it is updated cannot.
+        # A setting the checkpoint does not record at all (it was saved by an
+        # older version of this file) is not held against it.
+        different = [
+            name
+            for name in wanted
+            if name not in RESUMABLE_SETTINGS and name in saved and saved[name] != wanted[name]
+        ]
+        if different:
+            raise ValueError(f"checkpoint was made with different settings: {', '.join(different)}")
         self.model.load_state_dict(state["model"])
         self.optimizer.load_state_dict(state["optimizer"])
         self.scheduler.load_state_dict(state["scheduler"])
@@ -381,6 +398,22 @@ def benchmark(corpus: Corpus, encoder_config: EncoderConfig, steps: int) -> None
         print(f"  {hours:>4} hours is about {int(per_second * hours * 3600 * 0.95):,} steps")
 
 
+def check_corpus_matches_tokenizer(corpus_bin: Path, tokenizer_sha256: str) -> None:
+    """Refuse to train on token ids that a different tokenizer produced."""
+    meta_file = meta_path(corpus_bin)
+    if not meta_file.exists():
+        raise SystemExit(
+            f"{meta_file} is missing. Encode the corpus again with "
+            "`python -m training.data encode` so it records which tokenizer made it."
+        )
+    encoded_with = json.loads(meta_file.read_text(encoding="utf-8"))["tokenizer_sha256"]
+    if encoded_with != tokenizer_sha256:
+        raise SystemExit(
+            "The corpus was encoded with a different tokenizer file than the one given. "
+            "Run `python -m training.data encode` again."
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=["benchmark", "train"])
@@ -393,7 +426,8 @@ def main() -> None:
     args = parser.parse_args()
 
     encoder_config = EncoderConfig(vocab_size=len(Tokenizer.load(args.tokenizer)))
-    config = TrainConfig(steps=args.steps)
+    config = TrainConfig(steps=args.steps, tokenizer_sha256=file_sha256(args.tokenizer))
+    check_corpus_matches_tokenizer(args.corpus, config.tokenizer_sha256)
     corpus = Corpus(args.corpus, encoder_config.max_length, config.seed)
     if args.command == "benchmark":
         benchmark(corpus, encoder_config, args.benchmark_steps)

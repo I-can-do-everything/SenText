@@ -79,6 +79,23 @@ def test_all_padding_row_gives_finite_numbers() -> None:
     assert torch.equal(mean_pool(hidden, mask)[0], torch.zeros(TINY.hidden_size))
 
 
+def test_both_attention_paths_agree_around_an_all_padding_row() -> None:
+    """The two paths fill an all padding row differently, and that must never matter.
+
+    What has to hold: both stay finite, the pooled vector of the empty row is
+    zero either way, and the real rows next to it are unaffected.
+    """
+    ids, mask = batch()
+    mask[0] = 0
+    model = Encoder(TINY).eval()
+    fused = model(ids, mask)
+    model.set_fused_attention(False)
+    by_hand = model(ids, mask)
+    assert torch.isfinite(fused).all() and torch.isfinite(by_hand).all()
+    assert torch.equal(mean_pool(fused, mask)[0], mean_pool(by_hand, mask)[0])
+    assert torch.allclose(fused[1:], by_hand[1:], atol=1e-5)
+
+
 def test_mean_pool_ignores_padding() -> None:
     hidden = torch.tensor([[[1.0, 1.0], [3.0, 5.0], [100.0, 100.0]]])
     mask = torch.tensor([[1, 1, 0]])

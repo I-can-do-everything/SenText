@@ -1,3 +1,4 @@
+import dataclasses
 import itertools
 from pathlib import Path
 
@@ -7,13 +8,14 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from sentext.bpe import CLS_ID, MASK_ID, PAD_ID, SEP_ID  # noqa: E402
-from training.data import offsets_path  # noqa: E402
+from training.data import meta_path, offsets_path  # noqa: E402
 from training.encoder import EncoderConfig  # noqa: E402
 from training.pretrain import (  # noqa: E402
     FIRST_NORMAL_ID,
     Corpus,
     TrainConfig,
     Trainer,
+    check_corpus_matches_tokenizer,
     learning_rate_scale,
     mask_tokens,
 )
@@ -178,6 +180,35 @@ def test_resumed_run_matches_an_uninterrupted_one(corpus_path: Path, tmp_path: P
         straight.model.state_dict().items(), second_half.model.state_dict().items(), strict=True
     ):
         assert torch.equal(a, b), name
+
+
+def test_checkpoint_refuses_settings_that_change_training(
+    corpus_path: Path, tmp_path: Path
+) -> None:
+    corpus = Corpus(corpus_path, 16, seed=0)
+    base = TrainConfig(steps=30, batch_size=8, tokenizer_sha256="aaa")
+    Trainer(corpus, TINY, base, tmp_path, CPU).run(stop_at=3)
+    for change in (
+        {"batch_size": 16},
+        {"seed": 1},
+        {"warmup_steps": 7},
+        {"tokenizer_sha256": "bbb"},
+    ):
+        with pytest.raises(ValueError, match=next(iter(change))):
+            Trainer(corpus, TINY, dataclasses.replace(base, **change), tmp_path, CPU)
+    # Changing only how often it logs or saves is fine.
+    resumed = Trainer(corpus, TINY, dataclasses.replace(base, log_every=7), tmp_path, CPU)
+    assert resumed.step == 3
+
+
+def test_training_refuses_a_corpus_from_another_tokenizer(tmp_path: Path) -> None:
+    corpus_bin = tmp_path / "corpus.bin"
+    with pytest.raises(SystemExit, match="missing"):
+        check_corpus_matches_tokenizer(corpus_bin, "aaa")
+    meta_path(corpus_bin).write_text('{"tokenizer_sha256": "aaa"}', encoding="utf-8")
+    check_corpus_matches_tokenizer(corpus_bin, "aaa")
+    with pytest.raises(SystemExit, match="different tokenizer"):
+        check_corpus_matches_tokenizer(corpus_bin, "bbb")
 
 
 def test_checkpoint_refuses_a_different_schedule(corpus_path: Path, tmp_path: Path) -> None:

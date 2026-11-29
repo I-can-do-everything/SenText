@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import multiprocessing
 import re
 import time
@@ -266,6 +267,14 @@ def encode_corpus(corpus: Path, tokenizer_path: Path, out: Path, workers: int) -
             total += len(ids)
     offsets = np.concatenate([[0], np.cumsum(np.concatenate(lengths))])
     np.save(offsets_path(out), offsets)
+    # Token ids only mean something together with the tokenizer that made
+    # them, so its hash is written next to the corpus and checked before training.
+    meta = {
+        "tokenizer_sha256": file_sha256(tokenizer_path),
+        "tokens": total,
+        "documents": len(offsets) - 1,
+    }
+    meta_path(out).write_text(json.dumps(meta, indent=2), encoding="utf-8")
     elapsed = time.perf_counter() - started
     print(
         f"wrote {total:,} tokens in {len(offsets) - 1:,} documents "
@@ -275,6 +284,14 @@ def encode_corpus(corpus: Path, tokenizer_path: Path, out: Path, workers: int) -
 
 def offsets_path(corpus_bin: Path) -> Path:
     return corpus_bin.with_suffix(".offsets.npy")
+
+
+def meta_path(corpus_bin: Path) -> Path:
+    return corpus_bin.with_suffix(".meta.json")
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def check() -> None:

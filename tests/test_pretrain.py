@@ -78,16 +78,29 @@ def test_batches_depend_only_on_the_step(corpus_path: Path) -> None:
     assert not torch.equal(first.batch(2, 8)[0], Corpus(corpus_path, 16, seed=1).batch(2, 8)[0])
 
 
-def test_validation_documents_never_appear_in_training_batches(corpus_path: Path) -> None:
-    corpus = Corpus(corpus_path, 16, seed=0)
-    boundary = int(corpus.offsets[corpus.first_validation_doc])
-    rng_docs = set()
-    for step in range(1, 40, 2):
-        generator = np.random.default_rng([0, Corpus.TRAIN, step])
-        generator.integers(8, 15)
-        rng_docs.update(generator.integers(0, corpus.first_validation_doc, size=8).tolist())
-    assert max(rng_docs) < corpus.first_validation_doc
-    assert boundary < len(corpus.tokens)
+def test_training_and_validation_batches_never_share_documents(tmp_path: Path) -> None:
+    """Training documents are all token 10 and validation documents all token 20.
+
+    If either kind of batch ever read across the boundary, the other value
+    would show up in it.
+    """
+    tokens: list[int] = []
+    offsets = [0]
+    for index in range(200):
+        value = 10 if index < 160 else 20
+        tokens.extend([value] * (5 + index % 23) + [SEP_ID])
+        offsets.append(len(tokens))
+    path = tmp_path / "corpus.bin"
+    np.asarray(tokens, dtype=np.uint16).tofile(path)
+    np.save(offsets_path(path), np.asarray(offsets))
+
+    corpus = Corpus(path, 16, seed=0, validation_share=0.2)
+    assert corpus.first_validation_doc == 160
+    for step in range(60):
+        training, _ = corpus.batch(step, 16, Corpus.TRAIN)
+        validation, _ = corpus.batch(step, 16, Corpus.VALIDATION)
+        assert (training == 10).any() and not (training == 20).any(), step
+        assert (validation == 20).any() and not (validation == 10).any(), step
 
 
 def test_masking_leaves_special_tokens_and_padding_alone() -> None:

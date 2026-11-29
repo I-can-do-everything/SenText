@@ -1,0 +1,130 @@
+# Running the training
+
+The installed tool needs none of this. This is how the models that ship
+with it get trained, step by step, on a laptop and on a free Colab GPU.
+
+Everything here is resumable. If a run is interrupted, run the same
+command again and it carries on from the last checkpoint.
+
+## What you need
+
+- [uv](https://docs.astral.sh/uv/) and git
+- About 8 GB of free disk: the dataset cache, the corpus as text
+  (1.6 GB) and as token ids (0.7 GB), and the training environment
+- For Colab, a Google account
+
+## 1. Set up
+
+```bash
+git clone https://github.com/I-can-do-everything/SenText.git
+```
+
+```bash
+cd SenText
+```
+
+```bash
+uv sync --group train
+```
+
+```bash
+uv run pytest
+```
+
+All tests should pass before anything long is started. They include the
+two that matter most for a long run: the model can memorise one batch,
+and a run that is killed and resumed ends with exactly the same weights
+as one that was not.
+
+## 2. Build the corpus
+
+Check that every dataset loads:
+
+```bash
+uv run python -m training.data check
+```
+
+Build the pretraining text (about 4 minutes, writes `data/corpus.txt`):
+
+```bash
+uv run python -m training.data corpus
+```
+
+Turn it into token ids (a few minutes, writes `data/corpus.bin`):
+
+```bash
+uv run python -m training.data encode
+```
+
+You should see 3,642,325 documents and 367,018,284 tokens. The script is
+deterministic, so every machine that runs it gets the same file.
+
+The tokenizer is already in the repo
+(`src/sentext/assets/models/tokenizer.json`). It only needs retraining if
+the corpus or the way text is split changes:
+
+```bash
+uv run python -m training.bpe_train data/corpus.txt --max-lines 1500000 --out src/sentext/assets/models/tokenizer.json
+```
+
+## 3. Measure the speed
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark
+```
+
+This prints tokens per second and how many steps fit in 3.5, 9, 18 and 24
+hours on this machine. Pick the number of steps for the time you can
+really give it. The learning rate falls to zero at the last step, so a
+run that finishes its plan beats a longer plan that gets cut off. Plan
+short if unsure.
+
+`PYTORCH_ENABLE_MPS_FALLBACK=1` only matters on a Mac. If the Apple GPU
+backend lacks an operation, PyTorch then runs that one on the CPU instead
+of stopping.
+
+## 4. Pretrain: masked language model
+
+Replace 100000 with the step count you picked:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --run-dir runs/mlm --steps 100000
+```
+
+`caffeinate -i` keeps a Mac from going to sleep while the command runs.
+Keep it plugged in. On Linux, leave `caffeinate -i` out.
+
+While it runs:
+
+- A line is printed every 50 steps and saved to `runs/mlm/log.jsonl`.
+  The loss should fall. Every 1,000 steps the line also has
+  `validation_masked_accuracy`, the share of hidden tokens it gets right
+  on text it has not trained on. That should rise.
+- A checkpoint is written to `runs/mlm/last.pt` every 500 steps.
+- Ctrl-C stops it cleanly and saves. The same command resumes it.
+- The step count is fixed once a run has started. Asking for a different
+  number on resume is refused, because the learning rate schedule
+  depends on it.
+
+## 5. Check that it is learning something useful
+
+This can be run at any time, also while training is still going:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.probe runs/mlm/last.pt
+```
+
+It freezes the encoder, trains a plain linear classifier on its output
+for two tasks, and does the same with an untrained encoder. It prints
+PASS when the pretrained one is clearly better on both. A FAIL after
+several thousand steps means something is wrong with pretraining, however
+good the loss looks.
+
+## 6. Save the results
+
+Checkpoints stay on the machine (`runs/` is not tracked by git). The logs
+are small and go in the repo:
+
+```bash
+mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/
+```

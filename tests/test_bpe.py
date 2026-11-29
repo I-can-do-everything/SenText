@@ -45,6 +45,10 @@ def test_split_words_folds_full_width_characters() -> None:
     assert split_words("\uff21\uff22\uff23\u3000\uff11\uff12\uff13") == ["abc", "123"]
 
 
+def test_split_words_drops_control_characters() -> None:
+    assert split_words("good\x02 product\x1b[0m\ttoday") == ["good", "product", "[", "0m", "today"]
+
+
 @pytest.mark.parametrize("seed", [0, 1, 2, 3])
 @pytest.mark.parametrize("vocab_size", [40, 90, 400])
 def test_fast_trainer_matches_naive_trainer(seed: int, vocab_size: int) -> None:

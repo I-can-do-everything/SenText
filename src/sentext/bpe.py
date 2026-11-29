@@ -32,9 +32,14 @@ MAX_WORD_CHARS = 64
 FORMAT_VERSION = 1
 
 
+# Control characters (stray escape codes, null bytes) turn up in scraped text.
+# They carry no meaning, so they become spaces instead of taking vocabulary slots.
+_CONTROL_TO_SPACE = {code: " " for code in [*range(0x20), *range(0x7F, 0xA0)]}
+
+
 def normalize(text: str) -> str:
     """Fold compatibility characters (full width letters and so on) and lowercase."""
-    return unicodedata.normalize("NFKC", text).lower()
+    return unicodedata.normalize("NFKC", text).translate(_CONTROL_TO_SPACE).lower()
 
 
 def split_words(text: str) -> list[str]:

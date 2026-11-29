@@ -1,12 +1,19 @@
 """Pretraining: teach the encoder the language before it sees a single label.
 
-The model reads text with some tokens hidden and has to fill them in (a
-masked language model). Nobody labels anything; the text is its own answer
-key.
+Two ways of doing it live here, and both need no labels: the text is its
+own answer key.
+
+mlm  A masked language model. The model reads text with some tokens hidden
+     and has to fill them in.
+rtd  Replaced token detection. A small masked language model (the
+     generator) fills in the hidden tokens with plausible guesses, and the
+     encoder we actually want (the discriminator) reads the result and says,
+     for every token, whether it is the original or a replacement. It learns
+     from every position instead of only the hidden 15%.
 
 Usage:
-    uv run python -m training.pretrain benchmark
-    uv run python -m training.pretrain train --run-dir runs/mlm --steps 100000
+    uv run python -m training.pretrain benchmark --objective mlm
+    uv run python -m training.pretrain train --objective mlm --steps 100000
 
 ``train`` picks up from ``<run-dir>/last.pt`` if it exists, so after a crash,
 a closed laptop or a Colab disconnect the same command carries on.
@@ -16,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import json
 import math
 import os
@@ -45,6 +53,12 @@ class TrainConfig:
     mask_rate: float = 0.15
     grad_clip: float = 1.0
     seed: int = 0
+    objective: str = "mlm"
+    # How much the discriminator's loss counts against the generator's in
+    # replaced token detection. Saying "original or replaced" is a much easier
+    # question than "which of 16,000 tokens", so its loss is far smaller and
+    # needs a large weight to matter.
+    discriminator_weight: float = 50.0
     # Hash of the tokenizer file the corpus was encoded with. Empty in tests.
     tokenizer_sha256: str = ""
     log_every: int = 50
@@ -169,6 +183,123 @@ class MaskedLanguageModel(nn.Module):
         return loss, {"loss": loss.item(), "masked_accuracy": accuracy}
 
 
+def sample_tokens(logits: Tensor) -> Tensor:
+    """Draw one token per row in proportion to its probability. logits: (N, vocab).
+
+    Taking the most likely token instead would hand the discriminator the
+    same obvious guess every time. Sampling gives it replacements that range
+    from near misses to clear mistakes.
+
+    This is the Gumbel max trick: add a particular kind of random noise to
+    the logits and take the largest. It is exactly equivalent to sampling
+    from the softmax and runs on every device. The cast to 32 bit floats
+    matters: in 16 bits the noise overflows to infinity.
+    """
+    logits = logits.float()
+    uniform = torch.rand_like(logits).clamp(min=1e-9, max=1.0 - 1e-7)
+    return (logits - torch.log(-torch.log(uniform))).argmax(dim=-1)
+
+
+def detection_scores(logits: Tensor, replaced: Tensor, mask: Tensor) -> dict[str, float]:
+    """Precision, recall and F1 for spotting replaced tokens.
+
+    Plain accuracy is useless here. Around nine tokens in ten are originals,
+    so a model that has given up and always answers "original" scores about
+    90% while detecting nothing.
+    """
+    real = mask.bool()
+    flagged = (logits > 0) & real
+    hits = (flagged & replaced).sum().item()
+    precision = hits / max(1, int(flagged.sum().item()))
+    recall = hits / max(1, int((replaced & real).sum().item()))
+    f1 = 2 * precision * recall / (precision + recall) if hits else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1}
+
+
+def generator_config(config: EncoderConfig) -> EncoderConfig:
+    """The generator: same depth, a quarter of the width.
+
+    If the generator were as strong as the discriminator its guesses would be
+    too good, and the discriminator would have almost nothing to find.
+    """
+    return dataclasses.replace(
+        config,
+        hidden_size=config.hidden_size // 4,
+        feed_forward_size=config.feed_forward_size // 4,
+        heads=max(1, config.heads // 4),
+    )
+
+
+class ReplacedTokenDetector(nn.Module):
+    """Generator and discriminator, sharing one embedding table.
+
+    ``encoder`` is the discriminator and the only part kept after
+    pretraining. It has the same name as in MaskedLanguageModel so that
+    everything downstream loads either kind of checkpoint the same way.
+    """
+
+    def __init__(self, config: EncoderConfig, discriminator_weight: float = 50.0) -> None:
+        super().__init__()
+        self.discriminator_weight = discriminator_weight
+        self.encoder = Encoder(config)
+        small = generator_config(config)
+        self.generator = Encoder(small, embeddings=self.encoder.embeddings)
+        self.generator_head = MaskedTokenHead(small, self.encoder.embeddings)
+        self.discriminator_head = nn.Sequential(
+            nn.Linear(config.hidden_size, config.hidden_size),
+            nn.GELU(),
+            nn.Linear(config.hidden_size, 1),
+        )
+
+    def losses(
+        self, corrupted: Tensor, mask: Tensor, chosen: Tensor, original: Tensor
+    ) -> tuple[Tensor, Tensor, dict[str, float]]:
+        """The two losses separately. corrupted has [MASK] at every chosen position."""
+        targets = original[chosen]
+        generator_logits = self.generator_head(self.generator(corrupted, mask)[chosen]).float()
+        generator_loss = F.cross_entropy(generator_logits, targets)
+
+        # The sampled tokens are whole numbers, so no gradient can flow back
+        # through them: the discriminator's loss never reaches the generator's
+        # own layers. detach() says so explicitly.
+        sampled = sample_tokens(generator_logits.detach())
+        filled = original.clone()
+        filled[chosen] = sampled
+        # A guess that happens to be the original token is an original token.
+        # Calling it "replaced" would teach the discriminator a falsehood.
+        replaced = filled != original
+
+        logits = self.discriminator_head(self.encoder(filled, mask)).squeeze(-1).float()
+        real = mask.bool()
+        discriminator_loss = F.binary_cross_entropy_with_logits(
+            logits[real], replaced[real].float()
+        )
+
+        metrics = {
+            "generator_loss": generator_loss.item(),
+            "discriminator_loss": discriminator_loss.item(),
+            "masked_accuracy": (generator_logits.argmax(dim=-1) == targets).float().mean().item(),
+            "replaced_share": replaced[real].float().mean().item(),
+            **detection_scores(logits, replaced, mask),
+        }
+        return generator_loss, discriminator_loss, metrics
+
+    def forward(
+        self, corrupted: Tensor, mask: Tensor, chosen: Tensor, original: Tensor
+    ) -> tuple[Tensor, dict[str, float]]:
+        generator_loss, discriminator_loss, metrics = self.losses(corrupted, mask, chosen, original)
+        loss = generator_loss + self.discriminator_weight * discriminator_loss
+        return loss, {"loss": loss.item(), **metrics}
+
+
+def build_model(encoder_config: EncoderConfig, config: TrainConfig) -> nn.Module:
+    if config.objective == "mlm":
+        return MaskedLanguageModel(encoder_config)
+    if config.objective == "rtd":
+        return ReplacedTokenDetector(encoder_config, config.discriminator_weight)
+    raise ValueError(f"unknown objective: {config.objective!r}")
+
+
 def learning_rate_scale(step: int, warmup_steps: int, total_steps: int) -> float:
     """Climb in a straight line to the peak, then fall in a straight line to zero."""
     if step < warmup_steps:
@@ -212,7 +343,7 @@ class Trainer:
         self.run_dir = run_dir
         self.device = device or pick_device()
         torch.manual_seed(config.seed)
-        self.model = MaskedLanguageModel(encoder_config).to(self.device)
+        self.model = build_model(encoder_config, config).to(self.device)
         self.optimizer = make_optimizer(self.model, config)
         self.scheduler = torch.optim.lr_scheduler.LambdaLR(
             self.optimizer,
@@ -234,7 +365,14 @@ class Trainer:
             (self.config.seed * 1_000_003 + split) * 1_000_003 + step
         )
         corrupted, chosen = mask_tokens(
-            ids, mask, generator, self.config.mask_rate, self.encoder_config.vocab_size
+            ids,
+            mask,
+            generator,
+            self.config.mask_rate,
+            self.encoder_config.vocab_size,
+            # The generator always gets [MASK]: its job is to guess, and a
+            # token left visible would give the answer away.
+            always_mask_token=self.config.objective == "rtd",
         )
         return (
             corrupted.to(self.device),
@@ -267,12 +405,12 @@ class Trainer:
     @torch.no_grad()
     def evaluate(self) -> dict[str, float]:
         self.model.eval()
-        totals = {"loss": 0.0, "masked_accuracy": 0.0}
+        totals: dict[str, float] = {}
         for index in range(self.config.eval_batches):
             corrupted, mask, chosen, ids = self._prepare(index, Corpus.VALIDATION)
             _, metrics = self.model(corrupted, mask, chosen, ids)
-            for key in totals:
-                totals[key] += metrics[key] / self.config.eval_batches
+            for key, value in metrics.items():
+                totals[key] = totals.get(key, 0.0) + value / self.config.eval_batches
         return {f"validation_{key}": value for key, value in totals.items()}
 
     def save(self, path: Path) -> None:
@@ -335,7 +473,8 @@ class Trainer:
         """Train until the planned number of steps, ``stop_at`` or the time limit."""
         last_step = min(self.config.steps, stop_at or self.config.steps)
         started = time.perf_counter()
-        window_loss, window_accuracy, window_tokens, window_steps = 0.0, 0.0, 0.0, 0
+        window: dict[str, float] = {}
+        window_steps = 0
         window_started = started
         if self.step:
             print(f"resuming at step {self.step:,}")
@@ -344,26 +483,26 @@ class Trainer:
                 metrics = self.train_step()
                 if not math.isfinite(metrics["loss"]):
                     raise RuntimeError(f"loss is {metrics['loss']} at step {self.step}")
-                window_loss += metrics["loss"]
-                window_accuracy += metrics["masked_accuracy"]
-                window_tokens += metrics["tokens"]
+                for key, value in metrics.items():
+                    window[key] = window.get(key, 0.0) + value
                 window_steps += 1
 
                 if self.step % self.config.log_every == 0:
                     now = time.perf_counter()
+                    tokens = window.pop("tokens")
                     record = {
                         "step": self.step,
-                        "loss": round(window_loss / window_steps, 4),
-                        "masked_accuracy": round(window_accuracy / window_steps, 4),
+                        # Every metric the model reports, averaged since the last line.
+                        **{key: round(value / window_steps, 4) for key, value in window.items()},
                         "learning_rate": self.scheduler.get_last_lr()[0],
-                        "tokens_per_second": round(window_tokens / (now - window_started)),
+                        "tokens_per_second": round(tokens / (now - window_started)),
                         "hours": round((now - started) / 3600, 3),
                     }
                     if self.step % self.config.eval_every == 0:
                         record.update({k: round(v, 4) for k, v in self.evaluate().items()})
                     print(json.dumps(record))
                     self.log(record)
-                    window_loss, window_accuracy, window_tokens, window_steps = 0.0, 0.0, 0.0, 0
+                    window, window_steps = {}, 0
                     window_started = time.perf_counter()
 
                 if self.run_dir is not None and self.step % self.config.checkpoint_every == 0:
@@ -378,10 +517,11 @@ class Trainer:
             print(f"saved {self.run_dir / 'last.pt'} at step {self.step:,}")
 
 
-def benchmark(corpus: Corpus, encoder_config: EncoderConfig, steps: int) -> None:
+def benchmark(corpus: Corpus, encoder_config: EncoderConfig, objective: str, steps: int) -> None:
     """Time a few steps and say how many fit in a night."""
-    trainer = Trainer(corpus, encoder_config, TrainConfig(steps=10**9), run_dir=None)
-    print(f"device: {trainer.device}")
+    config = TrainConfig(steps=10**9, objective=objective)
+    trainer = Trainer(corpus, encoder_config, config, run_dir=None)
+    print(f"device: {trainer.device}, objective: {objective}")
     for _ in range(10):
         trainer.train_step()
     if trainer.device.type == "cuda":
@@ -419,20 +559,28 @@ def main() -> None:
     parser.add_argument("command", choices=["benchmark", "train"])
     parser.add_argument("--corpus", type=Path, default=DATA_DIR / "corpus.bin")
     parser.add_argument("--tokenizer", type=Path, default=TOKENIZER_PATH)
-    parser.add_argument("--run-dir", type=Path, default=Path("runs/mlm"))
+    parser.add_argument("--objective", choices=["mlm", "rtd"], default="mlm")
+    parser.add_argument("--run-dir", type=Path, default=None, help="default: runs/<objective>")
     parser.add_argument("--steps", type=int, default=TrainConfig.steps)
     parser.add_argument("--max-hours", type=float, default=None)
+    parser.add_argument("--checkpoint-every", type=int, default=TrainConfig.checkpoint_every)
     parser.add_argument("--benchmark-steps", type=int, default=200)
     args = parser.parse_args()
 
     encoder_config = EncoderConfig(vocab_size=len(Tokenizer.load(args.tokenizer)))
-    config = TrainConfig(steps=args.steps, tokenizer_sha256=file_sha256(args.tokenizer))
+    config = TrainConfig(
+        steps=args.steps,
+        objective=args.objective,
+        tokenizer_sha256=file_sha256(args.tokenizer),
+        checkpoint_every=args.checkpoint_every,
+    )
     check_corpus_matches_tokenizer(args.corpus, config.tokenizer_sha256)
     corpus = Corpus(args.corpus, encoder_config.max_length, config.seed)
     if args.command == "benchmark":
-        benchmark(corpus, encoder_config, args.benchmark_steps)
+        benchmark(corpus, encoder_config, args.objective, args.benchmark_steps)
     else:
-        Trainer(corpus, encoder_config, config, args.run_dir).run(max_hours=args.max_hours)
+        run_dir = args.run_dir or Path("runs") / args.objective
+        Trainer(corpus, encoder_config, config, run_dir).run(max_hours=args.max_hours)
 
 
 if __name__ == "__main__":

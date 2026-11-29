@@ -52,6 +52,75 @@ def load(dataset: HubDataset, split: str):
     return load_dataset(dataset.repo, dataset.config, split=split, revision=dataset.revision)
 
 
+# The official groupings of the 27 GoEmotions labels, copied from
+# goemotions/data/ekman_mapping.json and sentiment_mapping.json in the
+# google-research repository. "neutral" is a 28th label that sits outside both.
+EKMAN_GROUPS = {
+    "anger": ["anger", "annoyance", "disapproval"],
+    "disgust": ["disgust"],
+    "fear": ["fear", "nervousness"],
+    "joy": [
+        "joy", "amusement", "approval", "excitement", "gratitude", "love",
+        "optimism", "relief", "pride", "admiration", "desire", "caring",
+    ],
+    "sadness": ["sadness", "disappointment", "embarrassment", "grief", "remorse"],
+    "surprise": ["surprise", "realization", "confusion", "curiosity"],
+}  # fmt: skip
+SENTIMENT_GROUPS = {
+    "positive": [
+        "amusement", "excitement", "joy", "love", "desire", "optimism",
+        "caring", "pride", "admiration", "gratitude", "relief", "approval",
+    ],
+    "negative": [
+        "fear", "nervousness", "remorse", "embarrassment", "disappointment",
+        "sadness", "grief", "disgust", "anger", "annoyance", "disapproval",
+    ],
+    "ambiguous": ["realization", "surprise", "curiosity", "confusion"],
+}  # fmt: skip
+SENTIMENTS = ("negative", "neutral", "positive")
+
+
+def sentiment_of(emotions: list[str]) -> str | None:
+    """The single sentiment a set of GoEmotions labels points to, or None if unclear.
+
+    A comment tagged only with positive emotions is positive, only "neutral"
+    is neutral, and so on. Mixed or ambiguous ones give no clean label.
+    """
+    found = set()
+    for emotion in emotions:
+        if emotion == "neutral":
+            found.add("neutral")
+        for sentiment, members in SENTIMENT_GROUPS.items():
+            if emotion in members:
+                found.add(sentiment)
+    if len(found) == 1 and "ambiguous" not in found:
+        return found.pop()
+    return None
+
+
+def go_emotions_sentiment(split: str) -> tuple[list[str], list[int]]:
+    """GoEmotions comments that have one clear sentiment, with it as an index into SENTIMENTS."""
+    rows = load(GO_EMOTIONS, split)
+    names = rows.features["labels"].feature.names
+    texts: list[str] = []
+    labels: list[int] = []
+    for text, label_ids in zip(rows["text"], rows["labels"], strict=True):
+        sentiment = sentiment_of([names[i] for i in label_ids])
+        if sentiment is not None:
+            texts.append(text)
+            labels.append(SENTIMENTS.index(sentiment))
+    return texts, labels
+
+
+def amazon_sample(split: str, count: int, seed: int = 0) -> tuple[list[str], list[int]]:
+    """A fixed random sample of reviews. Label 0 is negative, 1 is positive."""
+    rows = load(AMAZON, split)
+    picked = np.sort(np.random.default_rng(seed).choice(len(rows), size=count, replace=False))
+    sample = rows.select(picked)
+    texts = [amazon_text(t, c) for t, c in zip(sample["title"], sample["content"], strict=True)]
+    return texts, list(sample["label"])
+
+
 _SPACES = re.compile(r"\s+")
 
 
@@ -184,8 +253,11 @@ def encode_corpus(corpus: Path, tokenizer_path: Path, out: Path, workers: int) -
     started = time.perf_counter()
     total = 0
     lengths: list[np.ndarray] = []
+    # "spawn" starts each worker as a fresh process on every system. macOS
+    # does that anyway; asking for it on Linux too keeps the two the same.
+    context = multiprocessing.get_context("spawn")
     with (
-        multiprocessing.Pool(workers, _start_worker, (str(tokenizer_path),)) as pool,
+        context.Pool(workers, _start_worker, (str(tokenizer_path),)) as pool,
         out.open("wb") as handle,
     ):
         for ids, doc_lengths in pool.imap(_encode_lines, _chunks(corpus, 5000)):

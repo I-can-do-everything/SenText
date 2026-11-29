@@ -15,6 +15,7 @@ a closed laptop or a Colab disconnect the same command carries on.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -236,10 +237,15 @@ class Trainer:
             ids.to(self.device),
         )
 
+    def _precision(self) -> contextlib.AbstractContextManager[object]:
+        if self.half_precision:
+            return torch.autocast("cuda", dtype=torch.float16)
+        return contextlib.nullcontext()
+
     def train_step(self) -> dict[str, float]:
         self.model.train()
         corrupted, mask, chosen, ids = self._prepare(self.step, Corpus.TRAIN)
-        with torch.autocast(self.device.type, dtype=torch.float16, enabled=self.half_precision):
+        with self._precision():
             loss, metrics = self.model(corrupted, mask, chosen, ids)
         self.optimizer.zero_grad(set_to_none=True)
         self.scaler.scale(loss).backward()

@@ -322,7 +322,16 @@ def make_optimizer(model: nn.Module, config: TrainConfig) -> torch.optim.AdamW:
     return torch.optim.AdamW(groups, lr=config.learning_rate)
 
 
-def pick_device() -> torch.device:
+def pick_device(name: str | None = None) -> torch.device:
+    """The device to train on: the one asked for, or else the fastest one found.
+
+    ``name`` (or the SENTEXT_DEVICE environment variable) forces a choice:
+    "cpu", "mps" for an Apple GPU or "cuda" for an NVIDIA one. Useful when
+    the GPU backend of the installed PyTorch misbehaves on a machine.
+    """
+    name = name or os.environ.get("SENTEXT_DEVICE")
+    if name:
+        return torch.device(name)
     if torch.cuda.is_available():
         return torch.device("cuda")
     if torch.backends.mps.is_available():
@@ -533,10 +542,16 @@ class Trainer:
             print(f"saved {self.run_dir / 'last.pt'} at step {self.step:,}")
 
 
-def benchmark(corpus: Corpus, encoder_config: EncoderConfig, objective: str, steps: int) -> None:
+def benchmark(
+    corpus: Corpus,
+    encoder_config: EncoderConfig,
+    objective: str,
+    steps: int,
+    device: torch.device | None = None,
+) -> None:
     """Time a few steps and say how many fit in a night."""
     config = TrainConfig(steps=10**9, objective=objective)
-    trainer = Trainer(corpus, encoder_config, config, run_dir=None)
+    trainer = Trainer(corpus, encoder_config, config, run_dir=None, device=device)
     print(f"device: {trainer.device}, objective: {objective}")
     for _ in range(10):
         trainer.train_step()
@@ -581,7 +596,9 @@ def main() -> None:
     parser.add_argument("--max-hours", type=float, default=None)
     parser.add_argument("--checkpoint-every", type=int, default=TrainConfig.checkpoint_every)
     parser.add_argument("--benchmark-steps", type=int, default=200)
+    parser.add_argument("--device", help="cpu, mps or cuda (default: the fastest available)")
     args = parser.parse_args()
+    device = pick_device(args.device)
 
     encoder_config = EncoderConfig(vocab_size=len(Tokenizer.load(args.tokenizer)))
     config = TrainConfig(
@@ -593,10 +610,10 @@ def main() -> None:
     check_corpus_matches_tokenizer(args.corpus, config.tokenizer_sha256)
     corpus = Corpus(args.corpus, encoder_config.max_length, config.seed)
     if args.command == "benchmark":
-        benchmark(corpus, encoder_config, args.objective, args.benchmark_steps)
+        benchmark(corpus, encoder_config, args.objective, args.benchmark_steps, device)
     else:
         run_dir = args.run_dir or Path("runs") / args.objective
-        Trainer(corpus, encoder_config, config, run_dir).run(max_hours=args.max_hours)
+        Trainer(corpus, encoder_config, config, run_dir, device).run(max_hours=args.max_hours)
 
 
 if __name__ == "__main__":

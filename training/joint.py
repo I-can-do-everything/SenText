@@ -466,11 +466,12 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=JointConfig.steps)
     parser.add_argument("--learning-rate", type=float, default=JointConfig.learning_rate)
     parser.add_argument("--tokenizer", type=Path, default=TOKENIZER_PATH)
+    parser.add_argument("--device", help="cpu, mps or cuda (default: the fastest available)")
     args = parser.parse_args()
     if (args.checkpoint is None) == (not args.from_scratch):
         parser.error("give either --checkpoint or --from-scratch")
 
-    device = pick_device()
+    device = pick_device(args.device)
     tokenizer = Tokenizer.load(args.tokenizer)
     if args.from_scratch:
         torch.manual_seed(args.seed)

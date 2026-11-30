@@ -216,3 +216,13 @@ def test_checkpoint_refuses_a_different_schedule(corpus_path: Path, tmp_path: Pa
     Trainer(corpus, TINY, TrainConfig(steps=30, batch_size=8), tmp_path, CPU).run(stop_at=3)
     with pytest.raises(ValueError, match="planned for 30 steps"):
         Trainer(corpus, TINY, TrainConfig(steps=60, batch_size=8), tmp_path, CPU)
+
+
+def test_device_can_be_forced_by_name_or_environment(monkeypatch) -> None:
+    from training.pretrain import pick_device
+
+    assert pick_device("cpu").type == "cpu"
+    monkeypatch.setenv("SENTEXT_DEVICE", "cpu")
+    assert pick_device().type == "cpu"
+    monkeypatch.delenv("SENTEXT_DEVICE")
+    assert pick_device().type in ("cpu", "cuda", "mps")

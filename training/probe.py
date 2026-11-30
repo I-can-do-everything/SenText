@@ -89,8 +89,10 @@ def majority_share(labels: list[int]) -> float:
     return float(np.bincount(labels).max() / len(labels))
 
 
-def run(checkpoint: Path, tokenizer_path: Path, sample: int) -> dict[str, object]:
-    device = pick_device()
+def run(
+    checkpoint: Path, tokenizer_path: Path, sample: int, device_name: str | None = None
+) -> dict[str, object]:
+    device = pick_device(device_name)
     tokenizer = Tokenizer.load(tokenizer_path)
     pretrained, step = load_encoder(checkpoint, device)
     torch.manual_seed(0)
@@ -130,8 +132,9 @@ def main() -> None:
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("--tokenizer", type=Path, default=TOKENIZER_PATH)
     parser.add_argument("--sample", type=int, default=20_000, help="training texts per task")
+    parser.add_argument("--device", help="cpu, mps or cuda (default: the fastest available)")
     args = parser.parse_args()
-    results = run(args.checkpoint, args.tokenizer, args.sample)
+    results = run(args.checkpoint, args.tokenizer, args.sample, args.device)
     out = args.checkpoint.with_name(f"probe_step{results['step']}.json")
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"wrote {out}")

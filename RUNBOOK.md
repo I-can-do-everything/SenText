@@ -83,6 +83,18 @@ short if unsure.
 backend lacks an operation, PyTorch then runs that one on the CPU instead
 of stopping.
 
+If a command stops with a long Apple error (something like
+`NSInvalidArgumentException` and `MPSNDArray`), the Apple GPU code in
+this version of PyTorch does not get on with this version of macOS. Every
+training command takes `--device cpu` to go round it:
+
+```bash
+uv run python -m training.pretrain benchmark --objective mlm --device cpu
+```
+
+The processor is slower than the GPU, so measure before planning a run
+on it.
+
 ## 4. Pretrain: masked language model
 
 Replace 100000 with the step count you picked:

@@ -186,3 +186,27 @@ def test_parse_date(value: str, expected: tuple[int, int, int] | None) -> None:
 def test_positivity_scale() -> None:
     scores = positivity(np.array([[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0], [0.5, 0, 0.5]]))
     assert scores.tolist() == [0, 50, 100, 50]
+
+
+def test_the_encoder_is_blended_in_when_one_is_installed(monkeypatch, tmp_path: Path) -> None:
+    pytest.importorskip("onnxruntime")
+    from sentext.encoder import EncoderAnalyzer
+
+    fixture = Path(__file__).parent / "fixtures" / "tiny_encoder"
+    monkeypatch.setattr(
+        "sentext.pipeline.load_encoder", lambda backend: (EncoderAnalyzer(fixture), None)
+    )
+    with_encoder = profile(SAMPLE, Config(max_rows=40), out_dir=tmp_path)
+    assert with_encoder.report["model"] == "encoder (tiny-fixture)"
+    assert len(read_csv(with_encoder.csv_path)) == 40
+    # The fixture is random weights mixed half and half with the baseline,
+    # so the answers move but stay sane.
+    shares = [entry["share"] for entry in with_encoder.report["sentiment"].values()]
+    assert sum(shares) == pytest.approx(1, abs=1e-3)
+
+
+def test_asking_for_a_missing_encoder_falls_back_with_a_notice() -> None:
+    report = profile(SAMPLE, Config(max_rows=20, backend="encoder")).report
+    if report["model"] == "baseline":
+        assert "using the baseline models" in report["notice"]
+    assert profile(SAMPLE, Config(max_rows=20, backend="baseline")).report["notice"] is None

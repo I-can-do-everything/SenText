@@ -16,6 +16,7 @@ import numpy as np
 
 from sentext import __version__
 from sentext.baseline import MODELS_DIR, BaselineAnalyzer
+from sentext.encoder import load_encoder
 from sentext.pipeline import positivity, profile
 from sentext.readers import SourceError
 from sentext.schema import EMOTIONS, SENTIMENTS, Config, Progress
@@ -32,6 +33,9 @@ def _print_summary(report: dict[str, object]) -> None:
         f"\n{source['file']}: {source['rows']:,} rows, text column "
         f"{source['text_column']!r}, {report['rows_per_second']:,} rows/s"
     )
+    if report.get("notice"):
+        print(f"  note: {report['notice']}")
+    print(f"  models: {report['model']}")
     if source["lines_skipped"]:
         print(f"  {source['lines_skipped']} lines could not be read and were skipped")
 
@@ -65,6 +69,7 @@ def _profile(args: argparse.Namespace) -> int:
         date_column=args.date_column,
         max_rows=args.max_rows,
         sanitize=not args.raw_csv,
+        backend=args.backend,
     )
 
     def show(progress: Progress) -> None:
@@ -112,11 +117,23 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _info(_: argparse.Namespace) -> int:
-    analyzer = BaselineAnalyzer.load()
+    baseline = BaselineAnalyzer.load()
+    encoder, notice = load_encoder("encoder")
     print(f"sentext {__version__}")
-    print("model    baseline (TF-IDF and logistic regression, trained in this repository)")
-    print(f"features {len(analyzer.featurizer.vocabulary):,} words and word pairs")
-    print(f"files    {MODELS_DIR}")
+    print(
+        f"baseline  TF-IDF and logistic regression, {len(baseline.featurizer.vocabulary):,} terms"
+    )
+    if encoder is None:
+        print(
+            f"encoder   not in use ({(notice or '').removeprefix('using the baseline models: ')})"
+        )
+    else:
+        manifest = encoder.manifest
+        print(
+            f"encoder   {manifest['name']}, {manifest['precision']}, "
+            f"up to {manifest['max_length']} tokens"
+        )
+    print(f"files     {MODELS_DIR}")
     return 0
 
 
@@ -133,6 +150,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--date-column", help="adds sentiment by month to the report")
     run.add_argument("-o", "--out", type=Path, help="output folder (default: next to the file)")
     run.add_argument("--max-rows", type=int, help="only read this many rows")
+    run.add_argument(
+        "--backend",
+        choices=["auto", "baseline", "encoder"],
+        default="auto",
+        help="which models to use (default: the encoder if one is installed)",
+    )
     run.add_argument(
         "--raw-csv",
         action="store_true",

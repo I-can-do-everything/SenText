@@ -1,0 +1,55 @@
+{
+  "name": "tiny-fixture",
+  "file": "encoder.onnx",
+  "precision": "float32",
+  "sha256": "c4c49fd2af20a96caf95f2f925b6391f0a31aef0ab652fb28ded06bd8854576e",
+  "tokenizer_sha256": "524c2d0d8f81b7c36bd2d069eb774f1b43fc8c2520067e81d3ecd080f1414ff1",
+  "max_length": 16,
+  "encoder_config": {
+    "vocab_size": 120,
+    "max_length": 16,
+    "embedding_size": 8,
+    "hidden_size": 16,
+    "layers": 1,
+    "heads": 2,
+    "feed_forward_size": 32,
+    "dropout": 0.0
+  },
+  "sentiments": [
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "emotions": [
+    "anger",
+    "disgust",
+    "fear",
+    "joy",
+    "sadness",
+    "surprise",
+    "neutral"
+  ],
+  "emotion_thresholds": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+  ],
+  "hybrid": {
+    "sentiment_encoder_share": 0.5,
+    "emotion_encoder_share": 0.25,
+    "emotion_thresholds": [
+      0.4,
+      0.4,
+      0.4,
+      0.4,
+      0.4,
+      0.4,
+      0.4
+    ]
+  },
+  "validation": {}
+}

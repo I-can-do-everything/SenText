@@ -20,6 +20,7 @@ import numpy as np
 
 from sentext import __version__
 from sentext.baseline import BaselineAnalyzer
+from sentext.encoder import load_encoder
 from sentext.keywords import KeywordTotals, content_terms, row_keywords
 from sentext.quality import EMPTY, NOT_LATIN_SCRIPT, QualityChecker, flag_names, summarise
 from sentext.readers import iter_batches, open_source
@@ -99,8 +100,12 @@ def profile(
     source = open_source(path, config.text_column)
     if config.date_column is not None and config.date_column not in source.columns:
         raise ValueError(f"no column named {config.date_column!r}")
-    analyzer = BaselineAnalyzer.load()
-    vocabulary = analyzer.featurizer.vocabulary
+    # The baseline is always loaded: its TF-IDF features also drive the
+    # keywords and the themes, whichever model does the scoring.
+    baseline = BaselineAnalyzer.load()
+    encoder, notice = load_encoder(config.backend)
+    thresholds = baseline.emotion_thresholds if encoder is None else encoder.emotion_thresholds
+    vocabulary = baseline.featurizer.vocabulary
     allowed = content_terms(vocabulary)
     quality = QualityChecker()
     keyword_totals = KeywordTotals(vocabulary, allowed)
@@ -126,13 +131,15 @@ def profile(
     for batch in iter_batches(source, config.batch_size, config.max_rows):
         texts = [text[: config.max_chars] for text in batch.texts]
         flags = quality.check(texts)
-        features = analyzer.featurizer.transform(texts)
-        predictions = analyzer.predict_rows(features)
+        features = baseline.featurizer.transform(texts)
+        predictions = baseline.predict_rows(features)
+        if encoder is not None:
+            predictions = encoder.blend(texts, predictions)
         keyword_totals.add(features)
         keywords.extend("; ".join(terms) for terms in row_keywords(features, vocabulary, allowed))
         flags_parts.append(flags)
         sentiment_parts.append(predictions.sentiment)
-        present = predictions.emotion >= analyzer.emotion_thresholds
+        present = predictions.emotion >= thresholds
         # "neutral" next to a real emotion says nothing, so it only stays
         # when it is the one thing the model found.
         present[:, NEUTRAL] &= ~present[:, :NEUTRAL].any(axis=1)
@@ -209,7 +216,8 @@ def profile(
     report: dict[str, object] = {
         "report_version": REPORT_VERSION,
         "tool_version": __version__,
-        "model": analyzer.name,
+        "model": "baseline" if encoder is None else f"encoder ({encoder.manifest['name']})",
+        "notice": notice,
         "source": {
             "file": source.path.name,
             "format": source.format,

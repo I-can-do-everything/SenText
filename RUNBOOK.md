@@ -200,15 +200,49 @@ PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --ch
 The trained models are saved under `runs/joint/`. They stay on the
 machine; the numbers go in the repo with the next step.
 
-## 8. Save the results
+## 8. Export the winner
 
-Checkpoints stay on the machine (`runs/` is not tracked by git). The logs
-and the result table are small and go in the repo:
+Pick the run whose hybrid row scores best in `benchmarks/results.json`
+and export it (replace `mlm` with its name):
+
+```bash
+uv run python -m training.export runs/joint/mlm/model.pt
+```
+
+This writes `encoder.onnx` and `encoder.json` into
+`src/sentext/assets/models/`, which is where the tool looks. Two versions
+are made, one with 32 bit weights and one with 8 bit weights at a quarter
+of the size. Both are scored on validation, and the small one is kept
+only if it loses at most 1 point on sentiment and emotion and 2 on
+similarity. The command prints both sets of scores and which one it kept.
+
+Check that the tool picks it up:
+
+```bash
+uv run sentext info
+```
+
+```bash
+uv run sentext profile src/sentext/assets/sample.csv -o out/
+```
+
+The summary should now say `models: encoder (...)`. To compare with the
+baseline alone, add `--backend baseline`.
+
+Running the encoder needs onnxruntime, which the training environment
+already has. A plain install gets it with `pip install "sentext[encoder]"`.
+Without it the tool uses the baseline models and says so.
+
+## 9. Save the results
+
+Checkpoints stay on the machine (`runs/` is not tracked by git). The
+logs, the result table and the exported model are small and go in the
+repo:
 
 ```bash
 mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/
 ```
 
 ```bash
-git add benchmarks && git commit -m "Add training logs and results" && git push
+git add benchmarks src/sentext/assets/models && git commit -m "Add training logs, results and the exported encoder" && git push
 ```

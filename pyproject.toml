@@ -21,6 +21,8 @@ dependencies = ["numpy>=2.3", "jinja2>=3.1.6"]
 [project.optional-dependencies]
 # The demo web app. The command line tool does not need it.
 web = ["fastapi>=0.165", "uvicorn>=0.54"]
+# Runs the trained encoder. Without it the tool uses the baseline models.
+encoder = ["onnxruntime>=1.32"]
 
 [project.scripts]
 sentext = "sentext.cli:main"
@@ -31,7 +33,14 @@ Repository = "https://github.com/I-can-do-everything/SenText"
 [dependency-groups]
 dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.4", "httpx2>=2.16"]
 # Only needed to train the models. The installed tool never imports these.
-train = ["torch>=2.14", "datasets>=5.2", "scikit-learn>=1.9"]
+train = [
+    "torch>=2.14",
+    "datasets>=5.2",
+    "scikit-learn>=1.9",
+    "onnx>=1.23",
+    "onnxscript>=0.7",
+    "onnxruntime>=1.32",
+]
 
 [build-system]
 requires = ["hatchling>=1.33"]
@@ -58,6 +67,11 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 files = ["src"]
+
+[[tool.mypy.overrides]]
+# onnxruntime ships no type information, and is optional at run time.
+module = "onnxruntime.*"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

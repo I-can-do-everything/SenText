@@ -27,6 +27,9 @@ class Config:
     max_chars: int = 2_000
     # Guard exported files against spreadsheet formula injection.
     sanitize: bool = True
+    # "auto" uses the trained encoder when one is installed and the baseline
+    # models otherwise. "baseline" and "encoder" force one or the other.
+    backend: str = "auto"
     seed: int = 0
 
 

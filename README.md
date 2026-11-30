@@ -22,9 +22,9 @@ uv run sentext profile src/sentext/assets/sample.csv --date-column date -o out/
 
 That reads the sample file (200 made up reviews), prints a summary and
 writes three files to `out/`: a report to open in a browser
-(`sample.sentext.html`), the same rows with eight new `sx_` columns
-(sentiment, confidence, needs review, positivity, emotions, theme,
-keywords, quality flags), and the report's numbers as JSON.
+(`sample.sentext.html`), the same rows with nine new `sx_` columns
+(sentiment, confidence, needs review, positivity, intensity, emotions,
+theme, keywords, quality flags), and the report's numbers as JSON.
 
 ```text
 sample.csv: 200 rows, text column 'review'
@@ -128,6 +128,28 @@ Rows under 50% confidence are marked in an `sx_needs_review` column.
 One temperature cannot suit every kind of text. It halves the error on
 Reddit comments, where the model was far too sure of itself, and costs
 a little on product reviews, where it was already close.
+
+### Tone
+
+Two numbers from 0 to 100 on every row. Positivity is the sentiment
+probabilities on one scale. Intensity is how forcefully something is
+written, whatever its sentiment: half from the emotion the model reads
+in it, half from exclamation marks, capitals, stretched words and words
+like "extremely". No intensity data fits this project's licence rules,
+so nothing in it is fitted. Both are checked against EmoBank, 10,000
+sentences that people rated, which is never trained on.
+
+<!-- tone:start -->
+| Score | Checked against | Correlation | Bar | Hand written pairs | Status |
+|---|---|---|---|---|---|
+| Positivity | EmoBank valence | 0.38 | 0.50 |  | experimental |
+| Intensity | EmoBank arousal | 0.23 | 0.35 | 13 of 14 | experimental |
+<!-- tone:end -->
+
+The bars were set before anything was measured, and both scores miss
+theirs, so both are labelled experimental in the report. Intensity does
+put the forceful version of a remark above the calm one, which is the
+use it is meant for. Neither should be read as a measurement of mood.
 
 ## Status
 

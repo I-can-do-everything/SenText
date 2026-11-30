@@ -37,6 +37,7 @@ from sentext.themes import (
     take_rows,
     theme_terms,
 )
+from sentext.tone import intensity
 from sentext.writers import write_csv
 
 REPORT_VERSION = 1
@@ -119,6 +120,7 @@ def profile(
     flags_parts: list[np.ndarray] = []
     sentiment_parts: list[np.ndarray] = []
     emotion_parts: list[np.ndarray] = []
+    intensity_parts: list[np.ndarray] = []
     content_parts: list[Sparse] = []
     keywords: list[str] = []
     dates: list[date | None] = []
@@ -144,6 +146,7 @@ def profile(
         # when it is the one thing the model found.
         present[:, NEUTRAL] &= ~present[:, :NEUTRAL].any(axis=1)
         emotion_parts.append(present)
+        intensity_parts.append(intensity(texts, predictions.emotion))
         # For themes each row keeps only its content words. Stopwords would
         # group rows by how they are written, not by what they are about.
         content_parts.append(keep_columns(features, allowed))
@@ -165,6 +168,7 @@ def profile(
     flags = np.concatenate(flags_parts)
     sentiment = np.concatenate(sentiment_parts)
     emotions = np.concatenate(emotion_parts)
+    intensities = np.concatenate(intensity_parts)
     content = stack(content_parts)
     labels = sentiment.argmax(axis=1)
     confidence = sentiment.max(axis=1)
@@ -239,6 +243,7 @@ def profile(
         "positivity_mean": round(float(positivity(sentiment[usable]).mean()), 1)
         if usable.any()
         else None,
+        "intensity_mean": round(float(intensities[usable].mean()), 1) if usable.any() else None,
         "emotion": _shares(emotions[usable].sum(axis=0), EMOTIONS),
         "themes": themes,
         "keywords": [{"term": term, "rows": rows} for term, rows in keyword_totals.top(20)],
@@ -267,6 +272,9 @@ def profile(
             f"{COLUMN_PREFIX}needs_review": ["yes" if marked else "" for marked in needs_review],
             f"{COLUMN_PREFIX}positivity": [
                 int(value) if keep else "" for value, keep in zip(scores, usable, strict=True)
+            ],
+            f"{COLUMN_PREFIX}intensity": [
+                int(value) if keep else "" for value, keep in zip(intensities, usable, strict=True)
             ],
             f"{COLUMN_PREFIX}emotions": list(emotion_names),
             f"{COLUMN_PREFIX}theme": ["" if theme < 0 else int(theme) for theme in theme_of_row],

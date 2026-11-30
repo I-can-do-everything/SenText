@@ -14,6 +14,7 @@ NEW_COLUMNS = [
     "sx_sentiment_confidence",
     "sx_needs_review",
     "sx_positivity",
+    "sx_intensity",
     "sx_emotions",
     "sx_theme",
     "sx_keywords",
@@ -239,3 +240,12 @@ def test_the_review_line_can_be_moved(tmp_path: Path) -> None:
     assert "sx_needs_review" not in nobody.html_path.read_text(encoding="utf-8")
     everybody = profile(SAMPLE, Config(review_below=1.01), out_dir=tmp_path / "b")
     assert everybody.report["needs_review"]["rows"] == everybody.report["source"]["rows_analysed"]
+
+
+def test_intensity_column_and_mean(tmp_path: Path) -> None:
+    result = profile(SAMPLE, Config(), out_dir=tmp_path)
+    rows = read_csv(result.csv_path)
+    values = [int(row["sx_intensity"]) for row in rows if row["sx_intensity"]]
+    assert len(values) == result.report["source"]["rows_analysed"]
+    assert all(0 <= value <= 100 for value in values) and len(set(values)) > 10
+    assert result.report["intensity_mean"] == pytest.approx(sum(values) / len(values), abs=0.05)

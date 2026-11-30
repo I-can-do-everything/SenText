@@ -26,6 +26,7 @@ before the first release.
 |---|---|---|---|
 | SST-2 (validation split) | Sentiment on text from another domain | Not stated on the card | [stanfordnlp/sst2](https://huggingface.co/datasets/stanfordnlp/sst2) |
 | STS Benchmark | Sentence similarity | Not stated on the card | [sentence-transformers/stsb](https://huggingface.co/datasets/sentence-transformers/stsb) |
+| EmoBank (commit 248ce2a) | Checking positivity against valence and intensity against arousal. Not downloaded by any script here and not in this repository: `benchmarks/tone.py` says how to fetch it | CC BY-SA 4.0 | [JULIELab/EmoBank](https://github.com/JULIELab/EmoBank) |
 
 ## Keeping test data out of training
 

@@ -60,7 +60,8 @@
   <ul class="facts">
     <li><b>{{ "{:,}".format(source.rows) }}</b> rows</li>
     <li><b>{{ "{:,}".format(source.rows_analysed) }}</b> analysed</li>
-    {% if positivity_mean is not none %}<li><b>{{ positivity_mean }}</b> average positivity, 0 to 100</li>{% endif %}
+    {% if positivity_mean is not none %}<li><b>{{ positivity_mean }}</b> average positivity, 0 to 100 (experimental)</li>{% endif %}
+    {% if intensity_mean is defined and intensity_mean is not none %}<li><b>{{ intensity_mean }}</b> average intensity, 0 to 100 (experimental)</li>{% endif %}
     <li><b>{{ themes|length }}</b> themes</li>
     {% if source.lines_skipped %}<li><b>{{ source.lines_skipped }}</b> lines could not be read</li>{% endif %}
   </ul>

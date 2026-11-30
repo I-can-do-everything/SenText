@@ -162,7 +162,33 @@ def render_calibration(results: Mapping[str, Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-TABLES = {"benchmarks": render, "behaviour": render_behaviour, "calibration": render_calibration}
+def render_tone(results: Mapping[str, Mapping[str, Any]]) -> str:
+    """The two tone scores against EmoBank, with the bar each was set beforehand."""
+    tone = results.get("baseline", {}).get("tone", {})
+    emobank, pairs = tone.get("emobank", {}), tone.get("intensity_pairs")
+    lines = [
+        "| Score | Checked against | Correlation | Bar | Hand written pairs | Status |",
+        "|---|---|---|---|---|---|",
+    ]
+    for label, against, key, bar, pair_counts in [
+        ("Positivity", "EmoBank valence", "positivity_against_valence", 0.50, None),
+        ("Intensity", "EmoBank arousal", "intensity_against_arousal", 0.35, pairs),
+    ]:
+        if key in emobank:
+            met = emobank[key] >= bar
+            ordered = f"{pair_counts['passed']} of {pair_counts['cases']}" if pair_counts else ""
+            status = "meets its bar" if met else "experimental"
+            cells = [label, against, f"{emobank[key]:.2f}", f"{bar:.2f}", ordered, status]
+            lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+TABLES = {
+    "benchmarks": render,
+    "behaviour": render_behaviour,
+    "calibration": render_calibration,
+    "tone": render_tone,
+}
 
 
 def in_readme(readme: str, name: str = "benchmarks") -> str | None:

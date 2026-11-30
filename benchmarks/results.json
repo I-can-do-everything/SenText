@@ -119,6 +119,20 @@
         "examples": 872,
         "flagged_share": 0.1663
       }
+    },
+    "tone": {
+      "intensity_pairs": {
+        "cases": 14,
+        "passed": 13
+      },
+      "emobank": {
+        "sentences": 10062,
+        "positivity_against_valence": 0.3776,
+        "intensity_against_arousal": 0.2279,
+        "felt_emotion_against_arousal": 0.1878,
+        "written_cues_against_arousal": 0.1441,
+        "revision": "248ce2a43e165a66d31aeaed83cff9641d6654e0"
+      }
     }
   }
 }

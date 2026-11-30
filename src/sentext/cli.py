@@ -22,6 +22,7 @@ from sentext.encoder import ShippedModels, load_encoder
 from sentext.pipeline import positivity, profile
 from sentext.readers import SourceError
 from sentext.schema import EMOTIONS, SENTIMENTS, Config, Progress
+from sentext.tone import intensity
 
 SAMPLE = Path(__file__).parent / "assets" / "sample.csv"
 
@@ -103,6 +104,7 @@ def _text(args: argparse.Namespace) -> int:
     present = np.flatnonzero(predictions.emotion[0] >= models.emotion_thresholds)
     print(f"sentiment   {SENTIMENTS[int(sentiment.argmax())]} ({sentiment.max():.0%})")
     print(f"positivity  {int(positivity(predictions.sentiment)[0])} of 100")
+    print(f"intensity   {int(intensity([args.text], predictions.emotion)[0])} of 100")
     print(f"emotions    {', '.join(EMOTIONS[i] for i in present) or 'none detected'}")
     return 0
 

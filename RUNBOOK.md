@@ -253,6 +253,14 @@ repo:
 mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/
 ```
 
+The table in the README is generated from `benchmarks/results.json`,
+and a test fails if the two disagree. Regenerate it after any run that
+adds results:
+
 ```bash
-git add benchmarks src/sentext/assets/models && git commit -m "Add training logs, results and the exported encoder" && git push
+uv run python -m benchmarks.table --write
+```
+
+```bash
+git add benchmarks README.md src/sentext/assets/models && git commit -m "Add training logs, results and the exported encoder" && git push
 ```

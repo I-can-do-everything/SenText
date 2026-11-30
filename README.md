@@ -66,12 +66,31 @@ reads at most 5 MB and 5,000 rows, analyses one file at a time, and
 deletes everything a few minutes after the report is ready. There is a
 `Dockerfile` for running it elsewhere.
 
+## Benchmarks
+
+Every model is scored on test data it never saw in training. The table
+is generated from `benchmarks/results.json` by `benchmarks/table.py`.
+
+<!-- benchmarks:start -->
+| Model | Emotion, macro F1 | Sentiment, macro F1 | Amazon polarity, accuracy | SST-2, accuracy | STS-B, Spearman |
+|---|---|---|---|---|---|
+| Baseline: TF-IDF and logistic regression | 0.577 | 0.640 | 0.916 | 0.751 |  |
+<!-- benchmarks:end -->
+
+- Emotion and sentiment are the GoEmotions test split (7 emotions, more
+  than one can apply; 3 sentiments). Macro F1 counts a rare class as
+  much as a common one.
+- Amazon polarity is 20,000 reviews from its test split, positive or
+  negative.
+- SST-2 is film review sentences. No model here was trained on it, so
+  it shows what happens on text from somewhere else. The baseline calls
+  a third of those sentences neutral, and each of those counts as wrong.
+- STS-B is sentence similarity, for models that produce a vector.
+
 ## Status
 
 Early, and English only. What works today runs on the baseline models:
-TF-IDF features with logistic regression, trained in this repo. Their
-scores are in `benchmarks/results.json` (0.58 macro F1 on GoEmotions
-emotions, 91% on Amazon review polarity).
+TF-IDF features with logistic regression, trained in this repo.
 
 Still to come:
 

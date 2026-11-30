@@ -1,5 +1,8 @@
 import json
 from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
 
 from benchmarks import behaviour
 from sentext.schema import EMOTIONS, SENTIMENTS
@@ -62,3 +65,16 @@ def test_stored_counts_are_what_the_shipped_baseline_does() -> None:
     assert stored == {
         name: {"cases": group["cases"], "passed": group["passed"]} for name, group in now.items()
     }
+
+
+def test_the_same_cases_can_be_put_to_an_encoder() -> None:
+    pytest.importorskip("onnxruntime")
+    from sentext.encoder import ShippedModels
+
+    fixture = Path(__file__).parent / "fixtures" / "tiny_encoder"
+    models = ShippedModels("encoder", encoder_folder=fixture)
+    assert models.name == "encoder (tiny-fixture)"
+    results = behaviour.run(behaviour.labeller(models))
+    # The fixture has random weights, so only the bookkeeping is checked.
+    assert [group["cases"] for group in results.values()] == [16, 14, 12, 12, 12]
+    assert all(0 <= group["passed"] <= group["cases"] for group in results.values())

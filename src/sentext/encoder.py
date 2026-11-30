@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sentext.baseline import MODELS_DIR
+from sentext.baseline import MODELS_DIR, BaselineAnalyzer
 from sentext.bpe import PAD_ID, Tokenizer
 from sentext.schema import Predictions
 
@@ -132,3 +132,28 @@ def load_encoder(
         if backend == "auto" and not (folder / MANIFEST).exists():
             return None, None
         return None, f"using the baseline models: {reason}"
+
+
+class ShippedModels:
+    """The models as the tool uses them, for a handful of texts at a time.
+
+    The baseline alone, or the baseline blended with the encoder when one is
+    in use. The pipeline does the same steps itself, batch by batch, because
+    it also needs the TF-IDF rows for keywords and themes.
+    """
+
+    def __init__(self, backend: str = "auto", encoder_folder: Path = MODELS_DIR) -> None:
+        self.baseline = BaselineAnalyzer.load()
+        self.encoder, self.notice = load_encoder(backend, encoder_folder)
+        if self.encoder is None:
+            self.name = "baseline"
+            self.emotion_thresholds = self.baseline.emotion_thresholds
+        else:
+            self.name = f"encoder ({self.encoder.manifest['name']})"
+            self.emotion_thresholds = self.encoder.emotion_thresholds
+
+    def predict(self, texts: Sequence[str]) -> Predictions:
+        predictions = self.baseline.predict(texts)
+        if self.encoder is not None:
+            predictions = self.encoder.blend(texts, predictions)
+        return predictions

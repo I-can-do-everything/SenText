@@ -16,7 +16,7 @@ import numpy as np
 
 from sentext import __version__
 from sentext.baseline import MODELS_DIR, BaselineAnalyzer
-from sentext.encoder import load_encoder
+from sentext.encoder import ShippedModels, load_encoder
 from sentext.pipeline import positivity, profile
 from sentext.readers import SourceError
 from sentext.schema import EMOTIONS, SENTIMENTS, Config, Progress
@@ -91,10 +91,12 @@ def _profile(args: argparse.Namespace) -> int:
 
 
 def _text(args: argparse.Namespace) -> int:
-    analyzer = BaselineAnalyzer.load()
-    predictions = analyzer.predict([args.text])
+    models = ShippedModels(args.backend)
+    if models.notice:
+        print(f"note: {models.notice}", file=sys.stderr)
+    predictions = models.predict([args.text])
     sentiment = predictions.sentiment[0]
-    present = np.flatnonzero(predictions.emotion[0] >= analyzer.emotion_thresholds)
+    present = np.flatnonzero(predictions.emotion[0] >= models.emotion_thresholds)
     print(f"sentiment   {SENTIMENTS[int(sentiment.argmax())]} ({sentiment.max():.0%})")
     print(f"positivity  {int(positivity(predictions.sentiment)[0])} of 100")
     print(f"emotions    {', '.join(EMOTIONS[i] for i in present) or 'none detected'}")
@@ -153,12 +155,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--date-column", help="adds sentiment by month to the report")
     run.add_argument("-o", "--out", type=Path, help="output folder (default: next to the file)")
     run.add_argument("--max-rows", type=int, help="only read this many rows")
-    run.add_argument(
-        "--backend",
-        choices=["auto", "baseline", "encoder"],
-        default="auto",
-        help="which models to use (default: the encoder if one is installed)",
-    )
+    backend = {
+        "choices": ["auto", "baseline", "encoder"],
+        "default": "auto",
+        "help": "which models to use (default: the encoder if one is installed)",
+    }
+    run.add_argument("--backend", **backend)  # type: ignore[arg-type]
     run.add_argument(
         "--raw-csv",
         action="store_true",
@@ -169,6 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     one = commands.add_parser("text", help="analyse one piece of text")
     one.add_argument("text")
+    one.add_argument("--backend", **backend)  # type: ignore[arg-type]
     one.set_defaults(handler=_text)
 
     serve = commands.add_parser("serve", help="start the demo web app")

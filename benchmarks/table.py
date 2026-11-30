@@ -106,7 +106,13 @@ BEHAVIOUR = {
 def render_behaviour(results: Mapping[str, Mapping[str, Any]]) -> str:
     """The hand written behaviour checks: one row per question, one column per model."""
     models = [key for key, record in results.items() if "behaviour" in record]
-    headings = ["Question", *(key.removeprefix("encoder_").capitalize() for key in models)]
+    headings = [
+        "Question",
+        *(
+            "Baseline" if key == "baseline" else f"Encoder blend ({key.removeprefix('encoder_')})"
+            for key in models
+        ),
+    ]
     lines = [
         "| " + " | ".join(headings) + " |",
         "|" + "|".join(["---"] * len(headings)) + "|",

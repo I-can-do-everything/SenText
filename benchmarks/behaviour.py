@@ -13,8 +13,9 @@ pairs that differ in one thing, so each group asks one question:
 A model that counts words should do well on the first and badly on the
 second. That gap is what the encoder is meant to close.
 
-    python -m benchmarks.behaviour            show the results for the shipped baseline
-    python -m benchmarks.behaviour --write    store them in benchmarks/results.json
+    python -m benchmarks.behaviour                      show the results for the baseline
+    python -m benchmarks.behaviour --backend encoder    the same for the encoder blend
+    python -m benchmarks.behaviour --write              store them in benchmarks/results.json
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sentext.baseline import BaselineAnalyzer
+from sentext.encoder import ShippedModels
 from sentext.schema import EMOTIONS, SENTIMENTS
 
 RESULTS_PATH = Path(__file__).parent / "results.json"
@@ -122,19 +123,23 @@ EMOTION_WORDS = [
 Labeller = Callable[[Sequence[str]], tuple[list[str], list[set[str]]]]
 
 
-def baseline_labeller() -> Labeller:
-    analyzer = BaselineAnalyzer.load()
+def labeller(models: ShippedModels) -> Labeller:
+    """Texts to labels, the way the tool itself would label them."""
 
     def label(texts: Sequence[str]) -> tuple[list[str], list[set[str]]]:
-        predictions = analyzer.predict(list(texts))
+        predictions = models.predict(list(texts))
         sentiments = [SENTIMENTS[int(row.argmax())] for row in predictions.sentiment]
         emotions = [
-            {EMOTIONS[i] for i in np.flatnonzero(row >= analyzer.emotion_thresholds)}
+            {EMOTIONS[i] for i in np.flatnonzero(row >= models.emotion_thresholds)}
             for row in predictions.emotion
         ]
         return sentiments, emotions
 
     return label
+
+
+def baseline_labeller() -> Labeller:
+    return labeller(ShippedModels("baseline"))
 
 
 def run(label: Labeller) -> dict[str, dict[str, object]]:
@@ -203,15 +208,23 @@ def run(label: Labeller) -> dict[str, dict[str, object]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="store the counts in results.json")
+    parser.add_argument("--backend", choices=["baseline", "encoder"], default="baseline")
     args = parser.parse_args(argv)
-    results = run(baseline_labeller())
+    models = ShippedModels(args.backend)
+    if args.backend == "encoder" and models.encoder is None:
+        print(f"No encoder to check: {models.notice}")
+        return 1
+    # The same key the training run stored its test scores under.
+    key = "baseline" if models.encoder is None else f"encoder_{models.encoder.manifest['name']}"
+    print(f"models: {models.name}")
+    results = run(labeller(models))
     for name, group in results.items():
         print(f"{name.replace('_', ' '):<16} {group['passed']} of {group['cases']}")
         for line in group["failed"]:  # type: ignore[attr-defined]
             print(f"    failed: {line}")
     if args.write:
         everything = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
-        everything["baseline"]["behaviour"] = {
+        everything.setdefault(key, {})["behaviour"] = {
             name: {"cases": group["cases"], "passed": group["passed"]}
             for name, group in results.items()
         }

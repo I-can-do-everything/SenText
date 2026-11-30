@@ -118,3 +118,23 @@ def test_manifest_lists_what_the_runtime_needs() -> None:
         "hybrid",
     } <= set(manifest)
     assert len(manifest["emotion_thresholds"]) == 7
+
+
+def test_shipped_models_blend_the_encoder_with_the_baseline(analyzer: EncoderAnalyzer) -> None:
+    from sentext.baseline import BaselineAnalyzer
+    from sentext.encoder import ShippedModels
+
+    texts = ["The battery is great.", "It broke after a day and nobody replied."]
+    models = ShippedModels("encoder", encoder_folder=FIXTURE)
+    assert models.notice is None and models.name == "encoder (tiny-fixture)"
+    expected = analyzer.blend(texts, BaselineAnalyzer.load().predict(texts))
+    got = models.predict(texts)
+    assert np.allclose(got.sentiment, expected.sentiment, atol=1e-6)
+    assert np.allclose(got.emotion, expected.emotion, atol=1e-6)
+    assert (models.emotion_thresholds == analyzer.emotion_thresholds).all()
+
+    plain = ShippedModels("baseline")
+    assert plain.name == "baseline" and plain.encoder is None
+    assert np.allclose(
+        plain.predict(texts).sentiment, BaselineAnalyzer.load().predict(texts).sentiment
+    )

@@ -72,7 +72,7 @@ def test_behaviour_table_has_a_column_for_each_model_that_was_checked() -> None:
             "encoder_scratch": {},
         }
     ).splitlines()
-    assert table[0] == "| Question | Baseline | Mlm |"
+    assert table[0] == "| Question | Baseline | Encoder blend (mlm) |"
     negation = next(line for line in table if "not" in line)
     assert negation.endswith("| 8 of 14 | 11 of 14 |")
     # A group that was not run for a model is left empty, not counted as zero.

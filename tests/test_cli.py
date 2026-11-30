@@ -49,6 +49,10 @@ def test_text_command(capsys) -> None:
     assert main(["text", "I love it, the battery is wonderful."]) == 0
     printed = capsys.readouterr().out
     assert "sentiment   positive" in printed and "positivity" in printed and "emotions" in printed
+    # Asking for an encoder that is not there still answers, and says what it used.
+    assert main(["text", "--backend", "encoder", "Terrible, it broke."]) == 0
+    captured = capsys.readouterr()
+    assert "sentiment   negative" in captured.out
 
 
 def test_info_and_version(capsys) -> None:

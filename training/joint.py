@@ -41,7 +41,7 @@ from training.data import (
     in_calibration_split,
     load,
 )
-from training.encoder import Encoder, EncoderConfig, Linear, mean_pool
+from training.encoder import Encoder, EncoderConfig, mean_pool
 from training.pretrain import learning_rate_scale, make_optimizer, pick_device
 
 RESULTS_PATH = Path("benchmarks/results.json")
@@ -114,8 +114,8 @@ class JointModel(nn.Module):
         self.encoder = encoder
         hidden = encoder.config.hidden_size
         self.dropout = nn.Dropout(encoder.config.dropout)
-        self.sentiment = Linear(hidden, len(SENTIMENTS))
-        self.emotion = Linear(hidden, len(EMOTIONS))
+        self.sentiment = nn.Linear(hidden, len(SENTIMENTS))
+        self.emotion = nn.Linear(hidden, len(EMOTIONS))
 
     def embed(self, ids: Tensor, mask: Tensor) -> Tensor:
         """One vector per text, before any head. (B, H)."""

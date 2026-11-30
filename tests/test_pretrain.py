@@ -226,3 +226,22 @@ def test_device_can_be_forced_by_name_or_environment(monkeypatch) -> None:
     assert pick_device().type == "cpu"
     monkeypatch.delenv("SENTEXT_DEVICE")
     assert pick_device().type in ("cpu", "cuda", "mps")
+
+
+@pytest.mark.parametrize(
+    ("release", "expected"),
+    [("14.4.1", "cpu"), ("13.6", "cpu"), ("15.0", "mps"), ("26.1", "mps"), ("", "cpu")],
+)
+def test_apple_gpu_is_skipped_on_macos_versions_where_it_crashes(
+    monkeypatch, capsys, release: str, expected: str
+) -> None:
+    import training.pretrain as pretrain
+
+    monkeypatch.delenv("SENTEXT_DEVICE", raising=False)
+    monkeypatch.setattr(pretrain.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(pretrain.torch.backends.mps, "is_available", lambda: True)
+    monkeypatch.setattr(pretrain.platform, "mac_ver", lambda: (release, ("", "", ""), ""))
+    assert pretrain.pick_device().type == expected
+    assert ("not using the Apple GPU" in capsys.readouterr().out) == (expected == "cpu")
+    # Asking for it by name still gets it, for anyone who wants to try.
+    assert pretrain.pick_device("mps").type == "mps"

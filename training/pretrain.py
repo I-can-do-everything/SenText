@@ -27,6 +27,7 @@ import dataclasses
 import json
 import math
 import os
+import platform
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -38,7 +39,7 @@ from torch import Tensor, nn
 
 from sentext.bpe import CLS_ID, MASK_ID, PAD_ID, SEP_ID, SPECIAL_TOKENS, Tokenizer
 from training.data import DATA_DIR, TOKENIZER_PATH, file_sha256, meta_path, offsets_path
-from training.encoder import Encoder, EncoderConfig, Linear, MaskedTokenHead
+from training.encoder import Encoder, EncoderConfig, MaskedTokenHead
 
 FIRST_NORMAL_ID = len(SPECIAL_TOKENS)
 
@@ -248,9 +249,9 @@ class ReplacedTokenDetector(nn.Module):
         self.generator = Encoder(small, embeddings=self.encoder.embeddings)
         self.generator_head = MaskedTokenHead(small, self.encoder.embeddings)
         self.discriminator_head = nn.Sequential(
-            Linear(config.hidden_size, config.hidden_size),
+            nn.Linear(config.hidden_size, config.hidden_size),
             nn.GELU(),
-            Linear(config.hidden_size, 1),
+            nn.Linear(config.hidden_size, 1),
         )
 
     def losses(
@@ -335,8 +336,31 @@ def pick_device(name: str | None = None) -> torch.device:
     if torch.cuda.is_available():
         return torch.device("cuda")
     if torch.backends.mps.is_available():
-        return torch.device("mps")
+        if apple_gpu_is_usable():
+            return torch.device("mps")
+        print(
+            "note: not using the Apple GPU. This version of PyTorch crashes on it "
+            f"under macOS {platform.mac_ver()[0]}; training on the CPU instead. "
+            "Pass --device mps to try it anyway."
+        )
     return torch.device("cpu")
+
+
+def apple_gpu_is_usable() -> bool:
+    """Whether PyTorch's Apple GPU code can be trusted on this version of macOS.
+
+    PyTorch 2.15 on macOS 14.4.1 kills the process on the first matrix
+    product or linear layer on the GPU: it calls a system function
+    (``-[MPSNDArray arrayViewWithShape:strides:]``) that macOS 14 does not
+    have. There is no error to catch, so the only safe thing is not to go
+    there. Whether macOS 15 and later are fine has not been verified; they
+    are assumed to be, and ``--device cpu`` is there if not.
+    """
+    release = platform.mac_ver()[0]
+    try:
+        return int(release.split(".")[0]) >= 15
+    except ValueError:
+        return False
 
 
 class Trainer:

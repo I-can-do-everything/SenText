@@ -93,6 +93,24 @@ def _text(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from sentext.web import create_app
+    except ImportError:
+        print(
+            "sentext: the web demo needs extra packages. Install them with: "
+            'pip install "sentext[web]"',
+            file=sys.stderr,
+        )
+        return 2
+    # One worker process: jobs are kept in memory, so two processes would
+    # not see each other's.
+    uvicorn.run(create_app(), host=args.host, port=args.port, workers=1)
+    return 0
+
+
 def _info(_: argparse.Namespace) -> int:
     analyzer = BaselineAnalyzer.load()
     print(f"sentext {__version__}")
@@ -126,6 +144,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     one = commands.add_parser("text", help="analyse one piece of text")
     one.add_argument("text")
     one.set_defaults(handler=_text)
+
+    serve = commands.add_parser("serve", help="start the demo web app")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.set_defaults(handler=_serve)
 
     info = commands.add_parser("info", help="show the version and the model in use")
     info.set_defaults(handler=_info)

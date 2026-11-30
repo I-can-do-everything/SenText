@@ -30,7 +30,8 @@ jobs:
           enable-cache: true
       # --locked fails the job if uv.lock is out of step with pyproject.toml,
       # so nothing gets installed that is not in the lock with its hash.
-      - run: uv sync --locked
+      # The web extra is small and lets the demo's tests run here too.
+      - run: uv sync --locked --extra web
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
@@ -49,7 +50,7 @@ jobs:
           version: "0.13.10"
           python-version: "3.13"
           enable-cache: true
-      - run: uv sync --locked --group train
+      - run: uv sync --locked --group train --extra web
       - run: uv run pytest
 
   audit:

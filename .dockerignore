@@ -1,0 +1,11 @@
+.git
+.venv
+data
+runs
+checkpoints
+benchmarks
+notebooks
+tests
+training
+scripts
+**/__pycache__

@@ -48,6 +48,24 @@ One piece of text:
 uv run sentext text "The battery died after a week and support never replied."
 ```
 
+## The web demo
+
+The same analysis behind a small upload page. It needs two more
+packages:
+
+```bash
+uv sync --extra web
+```
+
+```bash
+uv run sentext serve
+```
+
+Then open http://127.0.0.1:8000 and press "Try the sample". The demo
+reads at most 5 MB and 5,000 rows, analyses one file at a time, and
+deletes everything a few minutes after the report is ready. There is a
+`Dockerfile` for running it elsewhere.
+
 ## Status
 
 Early, and English only. What works today runs on the baseline models:
@@ -60,8 +78,7 @@ Still to come:
 1. A small transformer encoder, pretrained here two ways. The code is in
    `training/` and `RUNBOOK.md` says how to run it. It replaces a
    baseline only where it measures better.
-2. A small web demo.
-3. A first release. Nothing is on PyPI yet.
+2. A first release, and a hosted copy of the demo. Nothing is on PyPI yet.
 
 ## Development
 

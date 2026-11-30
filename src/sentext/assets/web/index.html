@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sentext demo</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <h1>sentext</h1>
+  <p class="lead">Upload a CSV or JSONL file with a column of text. You get back sentiment, emotions, themes and data quality problems, from small models trained from scratch. Files are deleted a few minutes after the report is ready.</p>
+
+  <form id="form">
+    <label>File <input type="file" id="file" accept=".csv,.tsv,.jsonl,.ndjson,.txt"></label>
+    <label>Text column <input type="text" id="text-column" placeholder="leave empty to pick the longest"></label>
+    <label>Date column <input type="text" id="date-column" placeholder="optional"></label>
+    <div class="buttons">
+      <button type="submit" id="go">Analyse</button>
+      <button type="button" id="sample">Try the sample</button>
+    </div>
+  </form>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <progress id="progress" value="0" max="1" hidden></progress>
+
+  <section id="result" hidden>
+    <p><a id="download" href="#">Download the CSV with the new columns</a> &middot; <a id="open" href="#" target="_blank" rel="noopener">Open the report in its own tab</a></p>
+    <iframe id="report" title="Report" sandbox></iframe>
+  </section>
+
+  <footer>This demo reads at most 5 MB and 5,000 rows, English only. The command line tool has no such limits.</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

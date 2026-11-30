@@ -18,19 +18,18 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from sklearn.decomposition import TruncatedSVD
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import f1_score
 
 from sentext.baseline import MODELS_DIR, BaselineAnalyzer
-from sentext.schema import EMOTIONS, SENTIMENTS
+from sentext.schema import EMOTIONS
 from sentext.tfidf import Sparse, fit_featurizer
 from training.data import (
-    SST2,
     amazon_sample,
     go_emotions_emotions,
     go_emotions_sentiment,
     in_calibration_split,
-    load,
 )
+from training.evaluate import Predict, best_thresholds, test_scores
 
 RESULTS_PATH = Path("benchmarks/results.json")
 REGULARISATION = (1.0, 4.0, 16.0, 64.0)
@@ -43,21 +42,6 @@ def to_scipy(rows: Sparse) -> csr_matrix:
 def without_calibration(texts: list[str], labels: np.ndarray) -> tuple[list[str], np.ndarray]:
     keep = np.array([not in_calibration_split(text) for text in texts])
     return [text for text, kept in zip(texts, keep, strict=True) if kept], labels[keep]
-
-
-def best_thresholds(probabilities: np.ndarray, flags: np.ndarray) -> np.ndarray:
-    """For each emotion, the cut off that gives the best F1 on the validation set.
-
-    0.5 is the wrong cut off for rare classes. A model that sees fear in 2%
-    of comments rarely gives it more than 50%, so at 0.5 it almost never
-    says fear at all.
-    """
-    grid = np.arange(0.05, 0.96, 0.025)
-    chosen = np.full(flags.shape[1], 0.5, dtype=np.float32)
-    for column in range(flags.shape[1]):
-        scores = [f1_score(flags[:, column], probabilities[:, column] >= t) for t in grid]
-        chosen[column] = grid[int(np.argmax(scores))]
-    return chosen
 
 
 def train(amazon_reviews: int, max_features: int, embedding_size: int) -> dict[str, object]:
@@ -150,10 +134,7 @@ def train(amazon_reviews: int, max_features: int, embedding_size: int) -> dict[s
     }
 
 
-def evaluate() -> dict[str, object]:
-    """Score the saved model, loaded the way the tool loads it, on the test splits."""
-    analyzer = BaselineAnalyzer.load()
-
+def baseline_predict(analyzer: BaselineAnalyzer) -> Predict:
     def predict(texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
         sentiment, emotion = [], []
         for start in range(0, len(texts), 2000):
@@ -162,56 +143,13 @@ def evaluate() -> dict[str, object]:
             emotion.append(batch.emotion)
         return np.concatenate(sentiment), np.concatenate(emotion)
 
-    results: dict[str, object] = {}
-    texts, labels = go_emotions_sentiment("test")
-    predicted = predict(texts)[0].argmax(axis=1)
-    results["go_emotions_sentiment_test"] = {
-        "examples": len(texts),
-        "accuracy": round(accuracy_score(labels, predicted), 4),
-        "macro_f1": round(f1_score(labels, predicted, average="macro"), 4),
-        "f1_per_class": dict(
-            zip(
-                SENTIMENTS,
-                np.round(f1_score(labels, predicted, average=None), 4).tolist(),
-                strict=True,
-            )
-        ),
-    }
+    return predict
 
-    texts, flags = go_emotions_emotions("test")
-    present = predict(texts)[1] >= analyzer.emotion_thresholds
-    results["go_emotions_emotion_test"] = {
-        "examples": len(texts),
-        "macro_f1": round(f1_score(flags, present, average="macro"), 4),
-        "f1_per_class": dict(
-            zip(EMOTIONS, np.round(f1_score(flags, present, average=None), 4).tolist(), strict=True)
-        ),
-    }
 
-    # Reviews are only ever positive or negative, so two numbers: how often
-    # the three way answer is right, and how often it is right when neutral
-    # is not allowed as an answer.
-    texts, labels = amazon_sample("test", 20_000)
-    probabilities = predict(texts)[0]
-    truth = 2 * np.array(labels)
-    two_way = np.where(probabilities[:, 2] > probabilities[:, 0], 2, 0)
-    results["amazon_polarity_test_sample"] = {
-        "examples": len(texts),
-        "accuracy_three_way": round(accuracy_score(truth, probabilities.argmax(axis=1)), 4),
-        "accuracy_two_way": round(accuracy_score(truth, two_way), 4),
-        "said_neutral": round(float((probabilities.argmax(axis=1) == 1).mean()), 4),
-    }
-
-    # Movie review sentences: a domain nothing here was trained on.
-    rows = load(SST2, "validation")
-    probabilities = predict(list(rows["sentence"]))[0]
-    two_way = np.where(probabilities[:, 2] > probabilities[:, 0], 1, 0)
-    results["sst2_validation_cross_domain"] = {
-        "examples": len(rows),
-        "accuracy_two_way": round(accuracy_score(rows["label"], two_way), 4),
-        "said_neutral": round(float((probabilities.argmax(axis=1) == 1).mean()), 4),
-    }
-    return results
+def evaluate() -> dict[str, object]:
+    """Score the saved model, loaded the way the tool loads it, on the test splits."""
+    analyzer = BaselineAnalyzer.load()
+    return test_scores(baseline_predict(analyzer), analyzer.emotion_thresholds)
 
 
 def main() -> None:

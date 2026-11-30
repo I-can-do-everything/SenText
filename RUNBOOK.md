@@ -151,11 +151,64 @@ PASS when the pretrained one is clearly better on both. A FAIL after
 several thousand steps means something is wrong with pretraining, however
 good the loss looks.
 
-## 7. Save the results
+## 7. Joint training: sentiment, emotion and similarity together
+
+Pretraining teaches the encoder the language. This step teaches it the
+three jobs the tool needs, all at once, starting from a pretraining
+checkpoint. It also scores the result on the test sets, alone and mixed
+with the TF-IDF baseline, and writes the numbers to
+`benchmarks/results.json` next to the baseline's.
+
+For the masked language model checkpoint from step 4:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm
+```
+
+For the Colab checkpoint, download `last.pt` from
+`MyDrive/sentext/runs/rtd/` on Google Drive, put it at
+`runs/rtd/last.pt`, then:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/rtd/last.pt --name rtd
+```
+
+Each run prints a line every 500 steps with the validation scores, keeps
+the best weights it saw, and ends with three lines: the encoder alone,
+the hybrid, and the similarity score. The plan allows about an hour and a
+quarter per run on the Mac; that is an estimate and has not been timed.
+
+To see what pretraining was worth, train the same thing from random
+weights:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --from-scratch --name scratch
+```
+
+And for the better of the two checkpoints, two more seeds, so the final
+table can show a spread and not a single run (replace `mlm` if `rtd`
+won):
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm --seed 1
+```
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm --seed 2
+```
+
+The trained models are saved under `runs/joint/`. They stay on the
+machine; the numbers go in the repo with the next step.
+
+## 8. Save the results
 
 Checkpoints stay on the machine (`runs/` is not tracked by git). The logs
-are small and go in the repo:
+and the result table are small and go in the repo:
 
 ```bash
 mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/
+```
+
+```bash
+git add benchmarks && git commit -m "Add training logs and results" && git push
 ```

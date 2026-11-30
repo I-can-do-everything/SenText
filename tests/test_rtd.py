@@ -47,9 +47,13 @@ def corpus_path(tmp_path: Path) -> Path:
     """400 documents, each drawn from one of four groups of tokens.
 
     A token from another group does not belong, which a small detector
-    learns in about a thousand steps when the replacements are random. On
-    the other fixture (each token is the last one plus one) the same
-    detector needs several thousand.
+    learns in about a thousand steps when the replacements are random.
+
+    The fixture in test_pretrain.py (each token is the last one plus one)
+    would have done as well: with random replacements the same detector
+    reaches F1 0.64 there in 1,000 steps and 0.91 in 4,000. It was blamed
+    for the detector not learning before that had been measured. What
+    stops the detector on both corpora is the real generator.
     """
     rng = np.random.default_rng(0)
     tokens: list[int] = []

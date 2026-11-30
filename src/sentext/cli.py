@@ -2,12 +2,14 @@
 
 sentext profile reviews.csv --date-column date -o out/
 sentext text "The battery died after a week."
+sentext sample
 sentext info
 """
 
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -20,6 +22,8 @@ from sentext.encoder import ShippedModels, load_encoder
 from sentext.pipeline import positivity, profile
 from sentext.readers import SourceError
 from sentext.schema import EMOTIONS, SENTIMENTS, Config, Progress
+
+SAMPLE = Path(__file__).parent / "assets" / "sample.csv"
 
 
 def _bar(share: float, width: int = 24) -> str:
@@ -121,6 +125,16 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _sample(args: argparse.Namespace) -> int:
+    target: Path = args.out / SAMPLE.name
+    if target.exists():
+        raise ValueError(f"{target} already exists")
+    args.out.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(SAMPLE, target)
+    print(f"wrote {target}\ntry: sentext profile {target} --date-column date")
+    return 0
+
+
 def _info(_: argparse.Namespace) -> int:
     baseline = BaselineAnalyzer.load()
     encoder, notice = load_encoder("encoder")
@@ -178,6 +192,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.set_defaults(handler=_serve)
+
+    sample = commands.add_parser("sample", help="write the packaged sample file, to try the tool")
+    sample.add_argument("-o", "--out", type=Path, default=Path("."), help="folder to write it to")
+    sample.set_defaults(handler=_sample)
 
     info = commands.add_parser("info", help="show the version and the model in use")
     info.set_defaults(handler=_info)

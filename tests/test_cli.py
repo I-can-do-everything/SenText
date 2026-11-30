@@ -61,3 +61,13 @@ def test_info_and_version(capsys) -> None:
     with pytest.raises(SystemExit) as stopped:
         main(["--version"])
     assert stopped.value.code == 0
+
+
+def test_sample_command_writes_the_packaged_file_once(tmp_path: Path, capsys) -> None:
+    assert main(["sample", "-o", str(tmp_path)]) == 0
+    written = tmp_path / "sample.csv"
+    assert written.read_bytes() == SAMPLE.read_bytes()
+    assert str(written) in capsys.readouterr().out
+    # It never overwrites a file that is already there.
+    assert main(["sample", "-o", str(tmp_path)]) == 2
+    assert "already exists" in capsys.readouterr().err

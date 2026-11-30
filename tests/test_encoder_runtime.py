@@ -138,3 +138,19 @@ def test_shipped_models_blend_the_encoder_with_the_baseline(analyzer: EncoderAna
     assert np.allclose(
         plain.predict(texts).sentiment, BaselineAnalyzer.load().predict(texts).sentiment
     )
+
+
+def test_the_blend_is_tempered_when_the_manifest_says_so(analyzer: EncoderAnalyzer) -> None:
+    from sentext.baseline import BaselineAnalyzer, temper
+
+    texts = ["The battery is great.", "It broke after a day and nobody replied."]
+    baseline = BaselineAnalyzer.load().predict(texts)
+    plain = analyzer.blend(texts, baseline).sentiment
+    # The fixture's manifest has no temperature, which means 1: no change.
+    assert analyzer.sentiment_temperature == 1.0
+    cooled = EncoderAnalyzer(FIXTURE)
+    cooled.sentiment_temperature = 2.0
+    got = cooled.blend(texts, baseline).sentiment
+    assert np.allclose(got, temper(plain, 2.0), atol=1e-6)
+    assert (got.argmax(axis=1) == plain.argmax(axis=1)).all()
+    assert (got.max(axis=1) < plain.max(axis=1)).all()

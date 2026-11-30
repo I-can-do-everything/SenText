@@ -99,6 +99,9 @@ def write_manifest(
             "sentiment_encoder_share": float(hybrid["sentiment_encoder_share"]),
             "emotion_encoder_share": float(hybrid["emotion_encoder_share"]),
             "emotion_thresholds": [round(float(t), 4) for t in hybrid["emotion_thresholds"]],
+            # Applied to the blended sentiment so its confidence is honest.
+            # A checkpoint from before this existed has none: 1 changes nothing.
+            "sentiment_temperature": float(hybrid.get("sentiment_temperature", 1.0)),
         },
         "validation": validation or {},
     }

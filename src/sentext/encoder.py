@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sentext.baseline import MODELS_DIR, BaselineAnalyzer
+from sentext.baseline import MODELS_DIR, BaselineAnalyzer, temper
 from sentext.bpe import PAD_ID, Tokenizer
 from sentext.schema import Predictions
 
@@ -75,6 +75,8 @@ class EncoderAnalyzer:
         self.sentiment_share = float(hybrid["sentiment_encoder_share"])
         self.emotion_share = float(hybrid["emotion_encoder_share"])
         self.emotion_thresholds = np.asarray(hybrid["emotion_thresholds"], dtype=np.float32)
+        # Fitted on the blend after training, like the baseline's own.
+        self.sentiment_temperature = float(hybrid.get("sentiment_temperature", 1.0))
         self.alone_thresholds = np.asarray(self.manifest["emotion_thresholds"], dtype=np.float32)
 
     def raw(self, texts: Sequence[str]) -> Predictions:
@@ -106,9 +108,13 @@ class EncoderAnalyzer:
     def blend(self, texts: Sequence[str], baseline: Predictions) -> Predictions:
         """The shipped answer: the encoder's probabilities mixed with the baseline's."""
         ours = self.raw(texts)
+        sentiment = (
+            self.sentiment_share * ours.sentiment + (1 - self.sentiment_share) * baseline.sentiment
+        )
+        if self.sentiment_temperature != 1.0:
+            sentiment = temper(sentiment, self.sentiment_temperature).astype(np.float32)
         return Predictions(
-            sentiment=self.sentiment_share * ours.sentiment
-            + (1 - self.sentiment_share) * baseline.sentiment,
+            sentiment=sentiment,
             emotion=self.emotion_share * ours.emotion + (1 - self.emotion_share) * baseline.emotion,
             embedding=ours.embedding,
         )

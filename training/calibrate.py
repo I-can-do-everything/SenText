@@ -29,6 +29,7 @@ from training.data import (
     in_calibration_split,
     load,
 )
+from training.evaluate import Predict
 
 RESULTS_PATH = Path("benchmarks/results.json")
 REVIEW_BELOW = 0.5
@@ -92,20 +93,14 @@ def review_summary(probabilities: np.ndarray, labels: np.ndarray) -> dict[str, f
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
+def fit_and_measure(predict: Predict) -> dict[str, object]:
+    """Fit a sentiment temperature for a model on the calibration split and measure it.
 
-    analyzer = BaselineAnalyzer.load()
-    # Everything below starts from the model as trained, whatever
-    # temperature the file already holds.
-    analyzer.sentiment_temperature = 1.0
-    predict = baseline_predict(analyzer)
-
+    predict must return the probabilities as the model produces them, with
+    no temperature applied yet.
+    """
     texts, labels = calibration_texts()
-    raw = predict(texts)[0]
-    temperature = fit_temperature(raw, labels)
+    temperature = fit_temperature(predict(texts)[0], labels)
     print(f"{len(texts):,} calibration texts, temperature {temperature}")
 
     reddit_texts, reddit_labels = go_emotions_sentiment("test")
@@ -139,6 +134,20 @@ def main() -> None:
         "examples": len(rows),
         "flagged_share": round(float((after.max(axis=1) < REVIEW_BELOW).mean()), 4),
     }
+    return record
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    analyzer = BaselineAnalyzer.load()
+    # Everything below starts from the model as trained, whatever
+    # temperature the file already holds.
+    analyzer.sentiment_temperature = 1.0
+    record = fit_and_measure(baseline_predict(analyzer))
+    temperature = record["sentiment_temperature"]
     print(json.dumps(record, indent=2))
     if args.dry_run:
         return

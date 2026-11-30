@@ -412,6 +412,14 @@ def finish(
             emotion_share * ours[1] + (1 - emotion_share) * theirs[1],
         )
 
+    # The blend's confidence gets a temperature of its own, fitted on the
+    # held out calibration split the same way the baseline's was. It does
+    # not change which label wins, so the test scores below are unaffected.
+    from training.calibrate import fit_and_measure
+
+    calibration = fit_and_measure(hybrid_predict)
+    sentiment_temperature = float(calibration["sentiment_temperature"])  # type: ignore[arg-type]
+
     record: dict[str, object] = {
         "source": source,
         "config": asdict(trainer.config),
@@ -421,6 +429,7 @@ def finish(
             "sentiment_encoder_share": sentiment_share,
             "emotion_encoder_share": emotion_share,
             **test_scores(hybrid_predict, hybrid_thresholds),
+            "calibration": calibration,
         },
     }
     pairs = load(STSB, "test")
@@ -439,6 +448,7 @@ def finish(
                 "sentiment_encoder_share": sentiment_share,
                 "emotion_encoder_share": emotion_share,
                 "emotion_thresholds": hybrid_thresholds,
+                "sentiment_temperature": sentiment_temperature,
             },
             "name": name,
         },

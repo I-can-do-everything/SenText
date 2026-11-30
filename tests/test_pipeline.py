@@ -54,8 +54,8 @@ def test_rows_the_models_cannot_read_get_empty_cells_but_keep_their_flags(result
 def test_sentiment_agrees_with_the_star_ratings(result) -> None:
     """The sample has a rating next to each review, which the tool never reads.
 
-    Measured: 72 of the 80 reviews rated 4 or 5 come out positive, and 65 of
-    the 74 rated 1 or 2 come out negative. Some reviews mix praise for one
+    Measured: 80 of the 86 reviews rated 4 or 5 come out positive, and 62 of
+    the 72 rated 1 or 2 come out negative. Some reviews mix praise for one
     thing with a complaint about another, so 100% is not the target.
     """
     rows = read_csv(result.csv_path)

@@ -78,7 +78,7 @@ def _profile(args: argparse.Namespace) -> int:
         if sys.stderr.isatty():
             print(file=sys.stderr)
         _print_summary(result.report)
-        print(f"\nwrote {result.csv_path}\nwrote {result.report_path}")
+        print(f"\nwrote {result.html_path}\nwrote {result.csv_path}\nwrote {result.report_path}")
     return 0
 
 

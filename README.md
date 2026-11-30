@@ -21,24 +21,25 @@ uv run sentext profile src/sentext/assets/sample.csv --date-column date -o out/
 ```
 
 That reads the sample file (200 made up reviews), prints a summary and
-writes two files to `out/`: the same rows with seven new `sx_` columns
+writes three files to `out/`: a report to open in a browser
+(`sample.sentext.html`), the same rows with seven new `sx_` columns
 (sentiment, confidence, positivity, emotions, theme, keywords, quality
-flags) and a JSON report.
+flags), and the report's numbers as JSON.
 
 ```text
 sample.csv: 200 rows, text column 'review'
 
 Sentiment
-  negative  #########...............  36.0%  71
+  negative  ########................  34.5%  68
   neutral   ####....................  18.3%  36
-  positive  ###########.............  45.7%  90
+  positive  ###########.............  47.2%  93
 
 Themes
-   24.5%  post, standard, came, price                       21% negative
-   24.0%  battery, day, lasts, two days                     45% negative
-   19.4%  support, customer, hour, fixed                    29% negative
-   16.8%  screen, sharp, bright, wonderful                  36% negative
-   15.3%  money, excellent value, expensive, waste          57% negative
+   23.0%  battery, day, lasts, arrived                      29% negative
+   21.4%  post, standard, came, delivered                   21% negative
+   21.4%  screen, display, sharp, bright                    48% negative
+   17.3%  expensive, money, excellent value, waste          50% negative
+   16.8%  support, hour, fixed, customer                    27% negative
 ```
 
 One piece of text:
@@ -59,7 +60,7 @@ Still to come:
 1. A small transformer encoder, pretrained here two ways. The code is in
    `training/` and `RUNBOOK.md` says how to run it. It replaces a
    baseline only where it measures better.
-2. An HTML report and a small web demo.
+2. A small web demo.
 3. A first release. Nothing is on PyPI yet.
 
 ## Development

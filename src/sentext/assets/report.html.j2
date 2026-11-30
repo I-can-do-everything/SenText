@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ source.file }}: text profile</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --panel: #ffffff; --ink: #1d2126; --muted: #5d6670; --line: #e3e0d8;
+    --negative: #c2553f; --neutral: #a9a394; --positive: #3f8f6b; --accent: #2f5d8a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c; --panel: #1d2126; --ink: #e9e6df; --muted: #9aa3ad; --line: #30363d;
+      --negative: #e07a63; --neutral: #7d7869; --positive: #5cb38b; --accent: #7fb0e0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 60rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; overflow-wrap: anywhere; }
+  h2 { font-size: 1.1rem; margin: 2.5rem 0 .75rem; }
+  p.lead, .muted { color: var(--muted); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem;
+           margin: 1.25rem 0 0; padding: 0; list-style: none; }
+  .facts li, .card { background: var(--panel); border: 1px solid var(--line); border-radius: .5rem;
+                     padding: .75rem 1rem; }
+  .facts b { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+  .bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: .4rem .75rem;
+          align-items: center; }
+  .track { background: var(--line); border-radius: .25rem; height: .9rem; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); }
+  .fill.negative { background: var(--negative); } .fill.neutral { background: var(--neutral); }
+  .fill.positive { background: var(--positive); }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .mix { display: flex; height: .6rem; border-radius: .25rem; overflow: hidden; margin: .5rem 0; }
+  .mix span.negative { background: var(--negative); } .mix span.neutral { background: var(--neutral); }
+  .mix span.positive { background: var(--positive); }
+  .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; }
+  .card h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .card blockquote { margin: .5rem 0 0; padding-left: .75rem; border-left: 3px solid var(--line);
+                     color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+  .legend span { display: inline-block; margin-right: 1rem; font-size: .85rem; color: var(--muted); }
+  .legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .3rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0; list-style: none; }
+  .chips li { background: var(--panel); border: 1px solid var(--line); border-radius: 1rem;
+              padding: .15rem .7rem; font-size: .9rem; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .35rem .75rem .35rem 0; border-bottom: 1px solid var(--line); }
+  td.num, th.num { text-align: right; }
+  footer { margin-top: 3rem; font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{ source.file }}</h1>
+  <p class="lead">Text column <b>{{ source.text_column }}</b>{% if source.date_column %}, dates from <b>{{ source.date_column }}</b>{% endif %}.</p>
+  <ul class="facts">
+    <li><b>{{ "{:,}".format(source.rows) }}</b> rows</li>
+    <li><b>{{ "{:,}".format(source.rows_analysed) }}</b> analysed</li>
+    {% if positivity_mean is not none %}<li><b>{{ positivity_mean }}</b> average positivity, 0 to 100</li>{% endif %}
+    <li><b>{{ themes|length }}</b> themes</li>
+    {% if source.lines_skipped %}<li><b>{{ source.lines_skipped }}</b> lines could not be read</li>{% endif %}
+  </ul>
+
+  <h2>Sentiment</h2>
+  <div class="bars">
+    {% for name, entry in sentiment.items() %}
+    <span>{{ name }}</span>
+    <div class="track"><div class="fill {{ name }}" style="width: {{ pct(entry.share) }}%"></div></div>
+    <span class="num">{{ pct(entry.share) }}% &middot; {{ "{:,}".format(entry.rows) }}</span>
+    {% endfor %}
+  </div>
+
+  {% if themes %}
+  <h2>Themes</h2>
+  <p class="muted">Rows grouped by the words they share. Each theme is named by the words that set it apart, with its most typical rows.</p>
+  <p class="legend"><span><i style="background: var(--negative)"></i>negative</span><span><i style="background: var(--neutral)"></i>neutral</span><span><i style="background: var(--positive)"></i>positive</span></p>
+  <div class="themes">
+    {% for theme in themes %}
+    <section class="card">
+      <h3>{{ theme.terms[:4]|join(", ") or "unnamed" }}</h3>
+      <div class="muted">{{ pct(theme.share) }}% of rows &middot; {{ "{:,}".format(theme.rows) }}</div>
+      <div class="mix" title="negative {{ pct(theme.sentiment.negative.share) }}%, neutral {{ pct(theme.sentiment.neutral.share) }}%, positive {{ pct(theme.sentiment.positive.share) }}%">
+        {% for name in ["negative", "neutral", "positive"] %}<span class="{{ name }}" style="width: {{ pct(theme.sentiment[name].share) }}%"></span>{% endfor %}
+      </div>
+      {% for example in theme.examples %}<blockquote>{{ example }}</blockquote>{% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if trends and trends.months %}
+  <h2>Sentiment by month</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Month</th><th class="num">Rows</th><th>Mix</th><th class="num">Negative</th><th class="num">Positive</th></tr></thead>
+    <tbody>
+    {% for month in trends.months %}
+    <tr>
+      <td>{{ month.month }}</td>
+      <td class="num">{{ "{:,}".format(month.rows) }}</td>
+      <td style="min-width: 10rem"><div class="mix">{% for name in ["negative", "neutral", "positive"] %}<span class="{{ name }}" style="width: {{ pct(month.sentiment[name].share) }}%"></span>{% endfor %}</div></td>
+      <td class="num">{{ pct(month.sentiment.negative.share) }}%</td>
+      <td class="num">{{ pct(month.sentiment.positive.share) }}%</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if trends.rows_without_a_date %}<p class="muted">{{ trends.rows_without_a_date }} rows had no date that could be read.</p>{% endif %}
+  {% endif %}
+
+  <h2>Emotions</h2>
+  <p class="muted">A row can show several emotions, or none. "Neutral" counts rows where it was the only one found.</p>
+  <div class="bars">
+    {% for name, entry in emotion.items() %}
+    <span>{{ name }}</span>
+    <div class="track"><div class="fill" style="width: {{ pct(entry.rows / [source.rows_analysed, 1]|max) }}%"></div></div>
+    <span class="num">{{ "{:,}".format(entry.rows) }}</span>
+    {% endfor %}
+  </div>
+
+  {% if keywords %}
+  <h2>Keywords</h2>
+  <ul class="chips">
+    {% for keyword in keywords %}<li>{{ keyword.term }} <span class="muted">{{ "{:,}".format(keyword.rows) }}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  <h2>Data quality</h2>
+  {% if problems %}
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Problem</th><th class="num">Rows</th><th>What it means</th></tr></thead>
+    <tbody>
+    {% for name, count in problems %}
+    <tr><td>{{ name|replace("_", " ") }}</td><td class="num">{{ "{:,}".format(count) }}</td><td class="muted">{{ explanations[name] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No problems found.</p>
+  {% endif %}
+
+  <footer>
+    Made by sentext {{ tool_version }} with the {{ model }} models, trained from scratch and run on this machine.
+    {{ "{:,}".format(source.rows) }} rows in {{ seconds }} s.
+    The models were trained on English only. Scores are estimates, not facts about any one row.
+  </footer>
+</main>
+</body>
+</html>

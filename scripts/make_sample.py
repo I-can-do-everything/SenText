@@ -142,7 +142,9 @@ def main() -> None:
         if rng.random() < 0.3:
             text = rng.choice(OPENERS) + " " + text[0].lower() + text[1:]
         if rng.random() < 0.3:
-            text += " " + rng.choice(TOPICS[topic][mood])
+            first = text
+            others = [line for line in TOPICS[topic][mood] if line.lower() not in first.lower()]
+            text += " " + rng.choice(others)
         if rng.random() < 0.15:
             other = rng.choice([t for t in TOPICS if t != topic])
             text += " " + rng.choice(TOPICS[other][rng.choice(["good", "bad"])])

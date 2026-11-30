@@ -1324,6 +1324,7 @@ name = "sentext"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "jinja2" },
     { name = "numpy" },
 ]
 
@@ -1340,7 +1341,10 @@ train = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "numpy", specifier = ">=2.3" }]
+requires-dist = [
+    { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "numpy", specifier = ">=2.3" },
+]
 
 [package.metadata.requires-dev]
 dev = [

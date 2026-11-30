@@ -23,6 +23,7 @@ from sentext.baseline import BaselineAnalyzer
 from sentext.keywords import KeywordTotals, content_terms, row_keywords
 from sentext.quality import EMPTY, NOT_LATIN_SCRIPT, QualityChecker, flag_names, summarise
 from sentext.readers import iter_batches, open_source
+from sentext.report import render_html
 from sentext.schema import COLUMN_PREFIX, EMOTIONS, SENTIMENTS, Config, Progress
 from sentext.tfidf import Sparse
 from sentext.themes import (
@@ -50,6 +51,7 @@ class Result:
     report: dict[str, object]
     csv_path: Path | None
     report_path: Path | None
+    html_path: Path | None = None
 
 
 def parse_date(value: str) -> date | None:
@@ -230,7 +232,7 @@ def profile(
     }
 
     # --- second pass: write every row back out with its new columns -------------
-    csv_path = report_path = None
+    csv_path = report_path = html_path = None
     if out_dir is not None:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -259,6 +261,7 @@ def profile(
         csv_path = out_dir / f"{source.path.stem}.sentext.csv"
         write_csv(source, new_columns, csv_path, config.sanitize, config.max_rows)
         report_path = out_dir / f"{source.path.stem}.sentext.json"
+        html_path = out_dir / f"{source.path.stem}.sentext.html"
 
     report["seconds"] = round(time.perf_counter() - started, 2)
     report["rows_per_second"] = round(rows_seen / max(1e-9, time.perf_counter() - started))
@@ -266,8 +269,10 @@ def profile(
         report_path.write_text(
             json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+    if html_path is not None:
+        html_path.write_text(render_html(report), encoding="utf-8")
     report_progress("done", 1.0, rows_seen)
-    return Result(report, csv_path, report_path)
+    return Result(report, csv_path, report_path, html_path)
 
 
 def _trends(dates: list[date | None], labels: np.ndarray, usable: np.ndarray) -> dict[str, object]:

@@ -1,0 +1,57 @@
+{
+  "baseline": {
+    "training": {
+      "features": 30000,
+      "sentiment_training_texts": 176824,
+      "emotion_training_texts": 41255,
+      "sentiment_C": 16.0,
+      "emotion_C": 1.0,
+      "emotion_thresholds": {
+        "anger": 0.175,
+        "disgust": 0.075,
+        "fear": 0.075,
+        "joy": 0.4,
+        "sadness": 0.15,
+        "surprise": 0.225,
+        "neutral": 0.3
+      },
+      "training_seconds": 939
+    },
+    "scores": {
+      "go_emotions_sentiment_test": {
+        "examples": 4539,
+        "accuracy": 0.6576,
+        "macro_f1": 0.64,
+        "f1_per_class": {
+          "negative": 0.5362,
+          "neutral": 0.6565,
+          "positive": 0.7273
+        }
+      },
+      "go_emotions_emotion_test": {
+        "examples": 5427,
+        "macro_f1": 0.5766,
+        "f1_per_class": {
+          "anger": 0.4851,
+          "disgust": 0.481,
+          "fear": 0.5622,
+          "joy": 0.7762,
+          "sadness": 0.5079,
+          "surprise": 0.5736,
+          "neutral": 0.6502
+        }
+      },
+      "amazon_polarity_test_sample": {
+        "examples": 20000,
+        "accuracy_three_way": 0.9115,
+        "accuracy_two_way": 0.9163,
+        "said_neutral": 0.006
+      },
+      "sst2_validation_cross_domain": {
+        "examples": 872,
+        "accuracy_two_way": 0.7511,
+        "said_neutral": 0.3383
+      }
+    }
+  }
+}

@@ -24,7 +24,7 @@ Repository = "https://github.com/I-can-do-everything/SenText"
 [dependency-groups]
 dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.4"]
 # Only needed to train the models. The installed tool never imports these.
-train = ["torch>=2.14", "datasets>=5.2"]
+train = ["torch>=2.14", "datasets>=5.2", "scikit-learn>=1.9"]
 
 [build-system]
 requires = ["hatchling>=1.33"]

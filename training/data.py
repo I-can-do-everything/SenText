@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from sentext.bpe import SEP_ID, Tokenizer
+from sentext.schema import EMOTIONS
 
 DATA_DIR = Path("data")
 TOKENIZER_PATH = Path("src/sentext/assets/models/tokenizer.json")
@@ -111,6 +112,35 @@ def go_emotions_sentiment(split: str) -> tuple[list[str], list[int]]:
             texts.append(text)
             labels.append(SENTIMENTS.index(sentiment))
     return texts, labels
+
+
+def go_emotions_emotions(split: str) -> tuple[list[str], np.ndarray]:
+    """Every GoEmotions comment with a 0/1 flag for each of the seven emotion groups.
+
+    A comment can carry several emotions at once, so this is a table of
+    flags, not one label per comment. The column order is sentext.schema.EMOTIONS.
+    """
+    rows = load(GO_EMOTIONS, split)
+    names = rows.features["labels"].feature.names
+    group_of = {emotion: group for group, members in EKMAN_GROUPS.items() for emotion in members}
+    group_of["neutral"] = "neutral"
+    flags = np.zeros((len(rows), len(EMOTIONS)), dtype=np.int8)
+    for index, label_ids in enumerate(rows["labels"]):
+        for label_id in label_ids:
+            flags[index, EMOTIONS.index(group_of[names[label_id]])] = 1
+    return list(rows["text"]), flags
+
+
+def in_calibration_split(text: str) -> bool:
+    """One training text in twenty is set aside and never trained on.
+
+    Confidence scores are tuned on these later. They cannot be tuned on the
+    training data (the model is overconfident about what it has memorised)
+    or on the validation data (already used to pick settings), so a third
+    slice is carved out before any training starts. Using a hash of the
+    text keeps the choice the same for every model and every run.
+    """
+    return fingerprint(text) % 20 == 0
 
 
 def amazon_sample(split: str, count: int, seed: int = 0) -> tuple[list[str], list[int]]:

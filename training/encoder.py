@@ -31,6 +31,29 @@ class EncoderConfig:
         return asdict(self)
 
 
+class Linear(nn.Linear):
+    """A linear layer that goes round a crash in PyTorch's Apple GPU code.
+
+    On an Apple GPU, PyTorch 2.15 runs ``nn.Linear`` through a routine that
+    calls a macOS function older versions of macOS do not have, and the
+    whole process dies with an NSInvalidArgumentException. Writing the same
+    sum as a matrix product and an addition takes a different route. The
+    weights and their names are unchanged, so checkpoints load either way.
+    On every other device this is plain ``nn.Linear``.
+    """
+
+    def forward(self, input: Tensor) -> Tensor:
+        if input.device.type == "mps":
+            return matmul_linear(input, self.weight, self.bias)
+        return super().forward(input)
+
+
+def matmul_linear(x: Tensor, weight: Tensor, bias: Tensor | None) -> Tensor:
+    """What a linear layer computes, spelt out: x times the weights, plus the bias."""
+    out = x @ weight.T
+    return out if bias is None else out + bias
+
+
 class Embeddings(nn.Module):
     """Token id plus position, as one vector per token.
 
@@ -77,10 +100,10 @@ class SelfAttention(nn.Module):
         if config.hidden_size % config.heads:
             raise ValueError("hidden_size must be divisible by heads")
         self.heads = config.heads
-        self.query = nn.Linear(config.hidden_size, config.hidden_size)
-        self.key = nn.Linear(config.hidden_size, config.hidden_size)
-        self.value = nn.Linear(config.hidden_size, config.hidden_size)
-        self.out = nn.Linear(config.hidden_size, config.hidden_size)
+        self.query = Linear(config.hidden_size, config.hidden_size)
+        self.key = Linear(config.hidden_size, config.hidden_size)
+        self.value = Linear(config.hidden_size, config.hidden_size)
+        self.out = Linear(config.hidden_size, config.hidden_size)
         self.dropout = config.dropout
         # PyTorch ships a fused version of the same maths that is faster on a
         # GPU. Training uses it; export and the tests can turn it off.
@@ -121,9 +144,9 @@ class Block(nn.Module):
         self.attention = SelfAttention(config)
         self.feed_forward_norm = nn.LayerNorm(config.hidden_size)
         self.feed_forward = nn.Sequential(
-            nn.Linear(config.hidden_size, config.feed_forward_size),
+            Linear(config.hidden_size, config.feed_forward_size),
             nn.GELU(),
-            nn.Linear(config.feed_forward_size, config.hidden_size),
+            Linear(config.feed_forward_size, config.hidden_size),
         )
         self.dropout = nn.Dropout(config.dropout)
 
@@ -140,7 +163,7 @@ class Encoder(nn.Module):
         super().__init__()
         self.config = config
         self.embeddings = embeddings if embeddings is not None else Embeddings(config)
-        self.project = nn.Linear(config.embedding_size, config.hidden_size)
+        self.project = Linear(config.embedding_size, config.hidden_size)
         self.blocks = nn.ModuleList(Block(config) for _ in range(config.layers))
         self.norm = nn.LayerNorm(config.hidden_size)
         self.apply(_init_linear)
@@ -184,7 +207,7 @@ class MaskedTokenHead(nn.Module):
     def __init__(self, config: EncoderConfig, embeddings: Embeddings) -> None:
         super().__init__()
         self.transform = nn.Sequential(
-            nn.Linear(config.hidden_size, config.embedding_size),
+            Linear(config.hidden_size, config.embedding_size),
             nn.GELU(),
             nn.LayerNorm(config.embedding_size),
         )

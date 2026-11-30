@@ -6,8 +6,10 @@ from training.encoder import (  # noqa: E402
     Embeddings,
     Encoder,
     EncoderConfig,
+    Linear,
     MaskedTokenHead,
     count_parameters,
+    matmul_linear,
     mean_pool,
 )
 
@@ -134,3 +136,27 @@ def test_gradients_reach_every_parameter() -> None:
     head(encoder(ids, mask)[mask.bool()]).sum().backward()
     missing = [n for n, p in encoder.named_parameters() if p.grad is None or not p.grad.any()]
     assert missing == []
+
+
+def test_the_apple_gpu_form_of_a_linear_layer_computes_the_same_thing() -> None:
+    """On an Apple GPU the layer is computed as a matrix product plus the bias.
+
+    That branch cannot run here, so the arithmetic it uses is checked
+    against the ordinary layer on the CPU.
+    """
+    torch.manual_seed(0)
+    layer = Linear(8, 4)
+    for shape in [(8,), (5, 8), (2, 5, 8), (2, 3, 5, 8)]:
+        x = torch.randn(*shape)
+        assert torch.allclose(matmul_linear(x, layer.weight, layer.bias), layer(x), atol=1e-6)
+    no_bias = Linear(8, 4, bias=False)
+    x = torch.randn(3, 8)
+    assert torch.allclose(matmul_linear(x, no_bias.weight, None), no_bias(x), atol=1e-6)
+
+
+def test_the_replacement_layer_keeps_the_usual_parameter_names() -> None:
+    assert [name for name, _ in Linear(8, 4).named_parameters()] == ["weight", "bias"]
+    assert isinstance(Encoder(TINY).project, Linear)
+    assert not any(type(module) is torch.nn.Linear for module in Encoder(TINY).modules()), (
+        "a plain nn.Linear would crash on the Apple GPU"
+    )

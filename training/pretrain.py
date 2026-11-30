@@ -38,7 +38,7 @@ from torch import Tensor, nn
 
 from sentext.bpe import CLS_ID, MASK_ID, PAD_ID, SEP_ID, SPECIAL_TOKENS, Tokenizer
 from training.data import DATA_DIR, TOKENIZER_PATH, file_sha256, meta_path, offsets_path
-from training.encoder import Encoder, EncoderConfig, MaskedTokenHead
+from training.encoder import Encoder, EncoderConfig, Linear, MaskedTokenHead
 
 FIRST_NORMAL_ID = len(SPECIAL_TOKENS)
 
@@ -248,9 +248,9 @@ class ReplacedTokenDetector(nn.Module):
         self.generator = Encoder(small, embeddings=self.encoder.embeddings)
         self.generator_head = MaskedTokenHead(small, self.encoder.embeddings)
         self.discriminator_head = nn.Sequential(
-            nn.Linear(config.hidden_size, config.hidden_size),
+            Linear(config.hidden_size, config.hidden_size),
             nn.GELU(),
-            nn.Linear(config.hidden_size, 1),
+            Linear(config.hidden_size, 1),
         )
 
     def losses(

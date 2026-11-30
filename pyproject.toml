@@ -18,6 +18,9 @@ classifiers = [
 ]
 dependencies = ["numpy>=2.3"]
 
+[project.scripts]
+sentext = "sentext.cli:main"
+
 [project.urls]
 Repository = "https://github.com/I-can-do-everything/SenText"
 

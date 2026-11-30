@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from sentext.schema import EMOTIONS, SENTIMENTS, Predictions
-from sentext.tfidf import Featurizer, project
+from sentext.tfidf import Featurizer, Sparse, project
 
 MODELS_DIR = Path(__file__).parent / "assets" / "models"
 
@@ -61,7 +61,10 @@ class BaselineAnalyzer:
         return cls(vocabulary, arrays)
 
     def predict(self, texts: Sequence[str]) -> Predictions:
-        rows = self.featurizer.transform(texts)
+        return self.predict_rows(self.featurizer.transform(texts))
+
+    def predict_rows(self, rows: Sparse) -> Predictions:
+        """The same as predict, for a caller that has already built the TF-IDF rows."""
         embedding = project(rows, self.embedding_weights)
         lengths = np.linalg.norm(embedding, axis=1, keepdims=True)
         return Predictions(

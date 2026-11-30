@@ -2,7 +2,19 @@ import numpy as np
 
 from sentext.keywords import KeywordTotals, content_terms, row_keywords
 from sentext.tfidf import fit_featurizer
-from sentext.themes import NO_THEME, assign, choose_k, closest_rows, kmeans, theme_terms
+from sentext.themes import (
+    NO_THEME,
+    assign,
+    assign_sparse,
+    choose_k,
+    closest_rows,
+    keep_columns,
+    kmeans,
+    kmeans_sparse,
+    stack,
+    take_rows,
+    theme_terms,
+)
 
 BATTERY = [
     "The battery life is terrible, it will not hold a charge.",
@@ -128,3 +140,42 @@ def test_closest_rows_are_the_most_typical_members() -> None:
     for theme, rows in enumerate(examples):
         assert len(rows) == 3
         assert all(labels[row] == theme for row in rows)
+
+
+def test_keep_columns_drops_entries_and_restores_unit_length() -> None:
+    featurizer, rows, allowed = fitted()
+    kept = keep_columns(rows, allowed)
+    assert len(kept) == len(rows) and kept.width == rows.width
+    assert allowed[kept.columns].all()
+    for index in range(len(kept)):
+        values = kept.values[kept.starts[index] : kept.starts[index + 1]]
+        assert np.isclose(np.linalg.norm(values), 1.0, atol=1e-5)
+    nothing = keep_columns(featurizer.transform(["the of and", "battery"]), allowed)
+    assert nothing.starts.tolist() == [0, 0, 1]
+
+
+def test_stack_and_take_rows_round_trip() -> None:
+    featurizer, rows, _ = fitted()
+    halves = stack([featurizer.transform(TEXTS[:3]), featurizer.transform(TEXTS[3:])])
+    assert np.array_equal(halves.starts, rows.starts)
+    assert np.array_equal(halves.columns, rows.columns)
+    picked = take_rows(rows, np.array([5, 0]))
+    assert np.array_equal(picked.columns, featurizer.transform([TEXTS[5], TEXTS[0]]).columns)
+    assert len(take_rows(rows, np.array([], dtype=np.int64))) == 0
+
+
+def test_sparse_kmeans_separates_two_topics() -> None:
+    _, rows, allowed = fitted()
+    content = keep_columns(rows, allowed)
+    centres = kmeans_sparse(content, k=2, seed=0)
+    labels, closeness = assign_sparse(content, centres)
+    assert len(set(labels[:4])) == 1 and len(set(labels[4:])) == 1 and labels[0] != labels[4]
+    assert ((closeness > 0) & (closeness <= 1.0001)).all()
+    assert np.array_equal(kmeans_sparse(content, 2, seed=3), kmeans_sparse(content, 2, seed=3))
+
+
+def test_rows_with_no_content_words_get_no_theme() -> None:
+    featurizer, _, allowed = fitted()
+    content = keep_columns(featurizer.transform([*TEXTS, "the of and"]), allowed)
+    labels, _ = assign_sparse(content, kmeans_sparse(content, 2))
+    assert labels[-1] == NO_THEME

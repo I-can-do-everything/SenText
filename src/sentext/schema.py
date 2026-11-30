@@ -30,6 +30,10 @@ class Config:
     # "auto" uses the trained encoder when one is installed and the baseline
     # models otherwise. "baseline" and "encoder" force one or the other.
     backend: str = "auto"
+    # A row whose sentiment confidence is under this is marked for a person
+    # to look at. The confidence is calibrated, so under 0.5 means the model
+    # expects to be wrong about that row more often than right.
+    review_below: float = 0.5
     seed: int = 0
 
 

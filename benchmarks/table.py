@@ -120,7 +120,43 @@ def render_behaviour(results: Mapping[str, Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-TABLES = {"benchmarks": render, "behaviour": render_behaviour}
+CALIBRATION_SETS = {
+    "go_emotions_sentiment_test": "GoEmotions test",
+    "amazon_polarity_test_sample": "Amazon polarity test",
+}
+
+
+def render_calibration(results: Mapping[str, Mapping[str, Any]]) -> str:
+    """Confidence against accuracy for the baseline, before and after the temperature."""
+    headings = [
+        "Test set",
+        "Calibration error, as trained",
+        "Calibrated",
+        "Rows marked for review",
+        "Accuracy on those",
+        "Accuracy on the rest",
+    ]
+    lines = [
+        "| " + " | ".join(headings) + " |",
+        "|" + "|".join(["---"] * len(headings)) + "|",
+    ]
+    calibration = results.get("baseline", {}).get("calibration", {})
+    for key, label in CALIBRATION_SETS.items():
+        if key in calibration:
+            entry, review = calibration[key], calibration[key]["review"]
+            cells = [
+                label,
+                f"{entry['calibration_error_before']:.3f}",
+                f"{entry['calibration_error_after']:.3f}",
+                f"{review['flagged_share']:.1%}",
+                f"{review['accuracy_when_flagged']:.1%}",
+                f"{review['accuracy_when_not_flagged']:.1%}",
+            ]
+            lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+TABLES = {"benchmarks": render, "behaviour": render_behaviour, "calibration": render_calibration}
 
 
 def in_readme(readme: str, name: str = "benchmarks") -> str | None:

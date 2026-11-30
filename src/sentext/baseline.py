@@ -29,6 +29,15 @@ def _sigmoid(scores: np.ndarray) -> np.ndarray:
     return probabilities
 
 
+def temper(probabilities: np.ndarray, temperature: float) -> np.ndarray:
+    """Flatten (above 1) or sharpen (below 1) probabilities without changing the winner.
+
+    The same as dividing the scores behind them by the temperature before
+    the softmax.
+    """
+    return _softmax(np.log(np.clip(probabilities, 1e-12, None)) / temperature)
+
+
 class BaselineAnalyzer:
     """Sentiment, emotion and a text vector from one TF-IDF pass.
 
@@ -48,6 +57,9 @@ class BaselineAnalyzer:
         # A probability above its threshold counts as "this emotion is present".
         self.emotion_thresholds = arrays["emotion_thresholds"].astype(np.float32)
         self.embedding_weights = arrays["embedding_weights"].astype(np.float32)
+        # Fitted after training so that a reported confidence of 70% is
+        # right about 70% of the time. 1.0 leaves the model as trained.
+        self.sentiment_temperature = float(arrays.get("sentiment_temperature", 1.0))
         if self.sentiment_weights.shape[1] != len(SENTIMENTS):
             raise ValueError("sentiment weights do not match the label list")
         if self.emotion_weights.shape[1] != len(EMOTIONS):
@@ -68,7 +80,10 @@ class BaselineAnalyzer:
         embedding = project(rows, self.embedding_weights)
         lengths = np.linalg.norm(embedding, axis=1, keepdims=True)
         return Predictions(
-            sentiment=_softmax(project(rows, self.sentiment_weights) + self.sentiment_bias),
+            sentiment=_softmax(
+                (project(rows, self.sentiment_weights) + self.sentiment_bias)
+                / self.sentiment_temperature
+            ),
             emotion=_sigmoid(project(rows, self.emotion_weights) + self.emotion_bias),
             # A text with no known words has an all zero vector; leave it at zero.
             embedding=embedding / np.maximum(lengths, 1e-9),

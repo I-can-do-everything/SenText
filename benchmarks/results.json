@@ -74,6 +74,51 @@
         "cases": 12,
         "passed": 10
       }
+    },
+    "calibration": {
+      "sentiment_temperature": 1.641,
+      "calibration_texts": 9348,
+      "review_below": 0.5,
+      "calibration_split": {
+        "examples": 9348,
+        "calibration_error_before": 0.0548,
+        "calibration_error_after": 0.0056,
+        "log_loss_before": 0.4051,
+        "log_loss_after": 0.3613,
+        "review": {
+          "flagged_share": 0.0285,
+          "accuracy_when_flagged": 0.4737,
+          "accuracy_when_not_flagged": 0.8686
+        }
+      },
+      "go_emotions_sentiment_test": {
+        "examples": 4539,
+        "calibration_error_before": 0.1755,
+        "calibration_error_after": 0.0844,
+        "log_loss_before": 1.0268,
+        "log_loss_after": 0.8291,
+        "review": {
+          "flagged_share": 0.108,
+          "accuracy_when_flagged": 0.4327,
+          "accuracy_when_not_flagged": 0.6849
+        }
+      },
+      "amazon_polarity_test_sample": {
+        "examples": 20000,
+        "calibration_error_before": 0.0217,
+        "calibration_error_after": 0.0298,
+        "log_loss_before": 0.2378,
+        "log_loss_after": 0.2367,
+        "review": {
+          "flagged_share": 0.0101,
+          "accuracy_when_flagged": 0.5099,
+          "accuracy_when_not_flagged": 0.9156
+        }
+      },
+      "sst2_validation_cross_domain": {
+        "examples": 872,
+        "flagged_share": 0.1663
+      }
     }
   }
 }

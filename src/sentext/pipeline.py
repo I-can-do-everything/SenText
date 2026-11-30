@@ -171,6 +171,7 @@ def profile(
     # Rows the models cannot say anything sensible about are left out of every
     # count below, and get empty cells in the output.
     usable = (flags & (EMPTY | NOT_LATIN_SCRIPT)) == 0
+    needs_review = usable & (confidence < config.review_below)
 
     # --- between the passes: themes ---------------------------------------------
     report_progress("finding themes", 0.82, rows_seen)
@@ -230,6 +231,11 @@ def profile(
         },
         "quality": summarise(flags),
         "sentiment": _shares(np.bincount(labels[usable], minlength=len(SENTIMENTS)), SENTIMENTS),
+        "needs_review": {
+            "rows": int(needs_review.sum()),
+            "share": round(int(needs_review.sum()) / max(1, int(usable.sum())), 4),
+            "confidence_below": config.review_below,
+        },
         "positivity_mean": round(float(positivity(sentiment[usable]).mean()), 1)
         if usable.any()
         else None,
@@ -258,6 +264,7 @@ def profile(
                 f"{value:.2f}" if keep else ""
                 for value, keep in zip(confidence, usable, strict=True)
             ],
+            f"{COLUMN_PREFIX}needs_review": ["yes" if marked else "" for marked in needs_review],
             f"{COLUMN_PREFIX}positivity": [
                 int(value) if keep else "" for value, keep in zip(scores, usable, strict=True)
             ],

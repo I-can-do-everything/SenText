@@ -43,6 +43,9 @@ def _print_summary(report: dict[str, object]) -> None:
     sentiment: dict[str, dict[str, float]] = report["sentiment"]  # type: ignore[assignment]
     for name, entry in sentiment.items():
         print(f"  {name:<9} {_bar(entry['share'])} {entry['share']:6.1%}  {int(entry['rows']):,}")
+    review: dict[str, float] = report["needs_review"]  # type: ignore[assignment]
+    if review["rows"]:
+        print(f"  {int(review['rows']):,} rows marked for review (low confidence)")
 
     themes: list[dict[str, object]] = report["themes"]  # type: ignore[assignment]
     if themes:

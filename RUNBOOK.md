@@ -264,3 +264,31 @@ uv run python -m benchmarks.table --write
 ```bash
 git add benchmarks README.md src/sentext/assets/models && git commit -m "Add training logs, results and the exported encoder" && git push
 ```
+
+## 10. Rebuild the baseline (only if its data or features change)
+
+The baseline models in the package were trained once and are checked
+in. If they are ever retrained, four things have to be redone in this
+order, because each reads what the one before wrote:
+
+```bash
+uv run python -m training.baselines
+```
+
+```bash
+uv run python -m training.calibrate
+```
+
+```bash
+uv run python -m benchmarks.behaviour --write
+```
+
+```bash
+uv run python -m benchmarks.table --write
+```
+
+The first trains and scores the models (about 16 minutes on 4 CPU
+cores). The second fits the temperature that makes the confidence
+column honest and measures it. The third reruns the behaviour checks.
+The last puts all of it into the README. Tests fail if a step is
+skipped.

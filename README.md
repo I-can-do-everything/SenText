@@ -22,9 +22,9 @@ uv run sentext profile src/sentext/assets/sample.csv --date-column date -o out/
 
 That reads the sample file (200 made up reviews), prints a summary and
 writes three files to `out/`: a report to open in a browser
-(`sample.sentext.html`), the same rows with seven new `sx_` columns
-(sentiment, confidence, positivity, emotions, theme, keywords, quality
-flags), and the report's numbers as JSON.
+(`sample.sentext.html`), the same rows with eight new `sx_` columns
+(sentiment, confidence, needs review, positivity, emotions, theme,
+keywords, quality flags), and the report's numbers as JSON.
 
 ```text
 sample.csv: 200 rows, text column 'review'
@@ -33,6 +33,7 @@ Sentiment
   negative  ########................  34.5%  68
   neutral   ####....................  18.3%  36
   positive  ###########.............  47.2%  93
+  12 rows marked for review (low confidence)
 
 Themes
    23.0%  battery, day, lasts, arrived                      29% negative
@@ -108,6 +109,25 @@ every case that fails.
 The baseline counts words and pairs of words, so a sentence with "not"
 in it often gets the wrong answer. Closing that gap is what the encoder
 is for.
+
+### Can the confidence be trusted?
+
+Every row gets a sentiment and a confidence. A confidence is only
+useful if 70% means right about 70% of the time, so after training one
+number (a temperature) is fitted on text held out for that purpose, and
+the gap between confidence and accuracy is measured on the test sets.
+Rows under 50% confidence are marked in an `sx_needs_review` column.
+
+<!-- calibration:start -->
+| Test set | Calibration error, as trained | Calibrated | Rows marked for review | Accuracy on those | Accuracy on the rest |
+|---|---|---|---|---|---|
+| GoEmotions test | 0.175 | 0.084 | 10.8% | 43.3% | 68.5% |
+| Amazon polarity test | 0.022 | 0.030 | 1.0% | 51.0% | 91.6% |
+<!-- calibration:end -->
+
+One temperature cannot suit every kind of text. It halves the error on
+Reddit comments, where the model was far too sure of itself, and costs
+a little on product reviews, where it was already close.
 
 ## Status
 

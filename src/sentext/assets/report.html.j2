@@ -73,6 +73,9 @@
     <span class="num">{{ pct(entry.share) }}% &middot; {{ "{:,}".format(entry.rows) }}</span>
     {% endfor %}
   </div>
+  {% if needs_review and needs_review.rows %}
+  <p class="muted">{{ "{:,}".format(needs_review.rows) }} rows ({{ pct(needs_review.share) }}%) have a sentiment the model is less than {{ pct(needs_review.confidence_below) }}% sure of. They are marked in the <code>sx_needs_review</code> column.</p>
+  {% endif %}
 
   {% if themes %}
   <h2>Themes</h2>

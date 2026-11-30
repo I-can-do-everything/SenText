@@ -12,6 +12,7 @@ SAMPLE = Path(__file__).parent.parent / "src" / "sentext" / "assets" / "sample.c
 NEW_COLUMNS = [
     "sx_sentiment",
     "sx_sentiment_confidence",
+    "sx_needs_review",
     "sx_positivity",
     "sx_emotions",
     "sx_theme",
@@ -210,3 +211,31 @@ def test_asking_for_a_missing_encoder_falls_back_with_a_notice() -> None:
     if report["model"] == "baseline":
         assert "using the baseline models" in report["notice"]
     assert profile(SAMPLE, Config(max_rows=20, backend="baseline")).report["notice"] is None
+
+
+def test_rows_the_model_is_unsure_of_are_marked_for_review(tmp_path: Path) -> None:
+    result = profile(SAMPLE, Config(), out_dir=tmp_path)
+    rows = read_csv(result.csv_path)
+    marked = [row for row in rows if row["sx_needs_review"] == "yes"]
+    assert 0 < len(marked) < len(rows)
+    # The column is rounded to two places, so 0.497 reads as 0.50 and is still marked.
+    assert all(float(row["sx_sentiment_confidence"]) <= 0.5 for row in marked)
+    assert all(
+        float(row["sx_sentiment_confidence"]) >= 0.5
+        for row in rows
+        if row["sx_needs_review"] == "" and row["sx_sentiment_confidence"]
+    )
+    assert result.report["needs_review"] == {
+        "rows": len(marked),
+        "share": round(len(marked) / result.report["source"]["rows_analysed"], 4),
+        "confidence_below": 0.5,
+    }
+    assert "sx_needs_review" in result.html_path.read_text(encoding="utf-8")
+
+
+def test_the_review_line_can_be_moved(tmp_path: Path) -> None:
+    nobody = profile(SAMPLE, Config(review_below=0.0), out_dir=tmp_path / "a")
+    assert nobody.report["needs_review"]["rows"] == 0
+    assert "sx_needs_review" not in nobody.html_path.read_text(encoding="utf-8")
+    everybody = profile(SAMPLE, Config(review_below=1.01), out_dir=tmp_path / "b")
+    assert everybody.report["needs_review"]["rows"] == everybody.report["source"]["rows_analysed"]

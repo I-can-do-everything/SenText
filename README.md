@@ -87,6 +87,28 @@ is generated from `benchmarks/results.json` by `benchmarks/table.py`.
   a third of those sentences neutral, and each of those counts as wrong.
 - STS-B is sentence similarity, for models that produce a vector.
 
+### Behaviour checks
+
+A test score says how often a model is right, not why. These are a few
+dozen sentences written by hand for this project, in pairs that differ
+in one thing, so each row asks one question. They are in
+`benchmarks/behaviour.py`, and `python -m benchmarks.behaviour` lists
+every case that fails.
+
+<!-- behaviour:start -->
+| Question | Baseline |
+|---|---|
+| One word swapped for its opposite: does the sentiment flip? | 11 of 16 |
+| With "not" added: does the sentiment move off where it was? | 8 of 14 |
+| A name, number or product changed: does the sentiment stay put? | 11 of 12 |
+| A statement with no opinion in it: is it called neutral? | 9 of 12 |
+| A plainly named emotion: is it found? | 10 of 12 |
+<!-- behaviour:end -->
+
+The baseline counts words and pairs of words, so a sentence with "not"
+in it often gets the wrong answer. Closing that gap is what the encoder
+is for.
+
 ## Status
 
 Early, and English only. What works today runs on the baseline models:

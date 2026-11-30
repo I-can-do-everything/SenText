@@ -1,6 +1,15 @@
 import json
 
-from benchmarks.table import README_PATH, RESULTS_PATH, cell, in_readme, render, with_table
+from benchmarks.table import (
+    README_PATH,
+    RESULTS_PATH,
+    TABLES,
+    cell,
+    in_readme,
+    render,
+    render_behaviour,
+    with_table,
+)
 
 
 def scores(emotion: float, sentiment: float) -> dict:
@@ -54,7 +63,35 @@ def test_readme_round_trip() -> None:
     assert in_readme("no markers here") is None
 
 
-def test_the_readme_table_matches_the_stored_results() -> None:
+def test_behaviour_table_has_a_column_for_each_model_that_was_checked() -> None:
+    counts = {"negation": {"cases": 14, "passed": 8}}
+    table = render_behaviour(
+        {
+            "baseline": {"behaviour": counts},
+            "encoder_mlm": {"behaviour": {"negation": {"cases": 14, "passed": 11}}},
+            "encoder_scratch": {},
+        }
+    ).splitlines()
+    assert table[0] == "| Question | Baseline | Mlm |"
+    negation = next(line for line in table if "not" in line)
+    assert negation.endswith("| 8 of 14 | 11 of 14 |")
+    # A group that was not run for a model is left empty, not counted as zero.
+    assert table[2].endswith("|  |  |")
+
+
+def test_two_tables_can_share_a_readme() -> None:
+    readme = (
+        "<!-- benchmarks:start -->\na\n<!-- benchmarks:end -->\n"
+        "between\n<!-- behaviour:start -->\nb\n<!-- behaviour:end -->\n"
+    )
+    updated = with_table(readme, "B", "behaviour")
+    assert in_readme(updated, "behaviour") == "B" and in_readme(updated) == "a"
+    assert "between" in updated
+
+
+def test_the_readme_tables_match_the_stored_results() -> None:
     # If this fails after new results: python -m benchmarks.table --write
-    table = render(json.loads(RESULTS_PATH.read_text(encoding="utf-8")))
-    assert in_readme(README_PATH.read_text(encoding="utf-8")) == table
+    results = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    readme = README_PATH.read_text(encoding="utf-8")
+    for name, build in TABLES.items():
+        assert in_readme(readme, name) == build(results), name

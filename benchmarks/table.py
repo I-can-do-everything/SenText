@@ -1,10 +1,10 @@
-"""Turn benchmarks/results.json into the table in the README.
+"""Turn benchmarks/results.json into the tables in the README.
 
     python -m benchmarks.table            print the table
     python -m benchmarks.table --write    put it into README.md
     python -m benchmarks.table --check    fail if README.md is out of date
 
-Every number in the README table comes from results.json through this
+Every number in the README tables comes from results.json through this
 file, so the two cannot drift apart: a test runs the check.
 """
 
@@ -21,7 +21,6 @@ from typing import Any
 ROOT = Path(__file__).parent.parent
 RESULTS_PATH = ROOT / "benchmarks" / "results.json"
 README_PATH = ROOT / "README.md"
-START, END = "<!-- benchmarks:start -->", "<!-- benchmarks:end -->"
 
 # Column heading, then where the number sits inside one set of scores.
 COLUMNS: list[tuple[str, tuple[str, str]]] = [
@@ -36,6 +35,10 @@ PRETRAINING = {
     "mlm": "masked language model",
     "rtd": "replaced token detection",
 }
+
+
+def markers(name: str) -> tuple[str, str]:
+    return f"<!-- {name}:start -->", f"<!-- {name}:end -->"
 
 
 def cell(values: Sequence[float | None]) -> str:
@@ -91,16 +94,47 @@ def render(results: Mapping[str, Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def in_readme(readme: str) -> str | None:
-    """The table as it stands in the README, or None if the markers are missing."""
-    if START not in readme or END not in readme:
+BEHAVIOUR = {
+    "opposite_words": "One word swapped for its opposite: does the sentiment flip?",
+    "negation": 'With "not" added: does the sentiment move off where it was?',
+    "unimportant": "A name, number or product changed: does the sentiment stay put?",
+    "plain_facts": "A statement with no opinion in it: is it called neutral?",
+    "emotion_words": "A plainly named emotion: is it found?",
+}
+
+
+def render_behaviour(results: Mapping[str, Mapping[str, Any]]) -> str:
+    """The hand written behaviour checks: one row per question, one column per model."""
+    models = [key for key, record in results.items() if "behaviour" in record]
+    headings = ["Question", *(key.removeprefix("encoder_").capitalize() for key in models)]
+    lines = [
+        "| " + " | ".join(headings) + " |",
+        "|" + "|".join(["---"] * len(headings)) + "|",
+    ]
+    for group, question in BEHAVIOUR.items():
+        cells = []
+        for key in models:
+            counts = results[key]["behaviour"].get(group)
+            cells.append(f"{counts['passed']} of {counts['cases']}" if counts else "")
+        lines.append("| " + " | ".join([question, *cells]) + " |")
+    return "\n".join(lines)
+
+
+TABLES = {"benchmarks": render, "behaviour": render_behaviour}
+
+
+def in_readme(readme: str, name: str = "benchmarks") -> str | None:
+    """A table as it stands in the README, or None if its markers are missing."""
+    start, end = markers(name)
+    if start not in readme or end not in readme:
         return None
-    return readme.split(START, 1)[1].split(END, 1)[0].strip()
+    return readme.split(start, 1)[1].split(end, 1)[0].strip()
 
 
-def with_table(readme: str, table: str) -> str:
-    before, rest = readme.split(START, 1)
-    return f"{before}{START}\n{table}\n{END}{rest.split(END, 1)[1]}"
+def with_table(readme: str, table: str, name: str = "benchmarks") -> str:
+    start, end = markers(name)
+    before, rest = readme.split(start, 1)
+    return f"{before}{start}\n{table}\n{end}{rest.split(end, 1)[1]}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -108,24 +142,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--write", action="store_true", help="update README.md")
     parser.add_argument("--check", action="store_true", help="fail if README.md is out of date")
     args = parser.parse_args(argv)
-    table = render(json.loads(RESULTS_PATH.read_text(encoding="utf-8")))
+    results = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
     readme = README_PATH.read_text(encoding="utf-8")
-    if (args.write or args.check) and in_readme(readme) is None:
-        print(f"README.md has no {START} and {END} markers", file=sys.stderr)
-        return 1
-    if args.write:
-        README_PATH.write_text(with_table(readme, table), encoding="utf-8")
-        print("README.md updated")
-    elif args.check:
-        if in_readme(readme) != table:
-            print(
-                "The table in README.md does not match benchmarks/results.json. "
-                "Run: python -m benchmarks.table --write",
-                file=sys.stderr,
-            )
+    stale = []
+    for name, build in TABLES.items():
+        table = build(results)
+        if not (args.write or args.check):
+            print(table + "\n")
+        elif in_readme(readme, name) is None:
+            print(f"README.md has no {' and '.join(markers(name))} markers", file=sys.stderr)
             return 1
-    else:
-        print(table)
+        elif in_readme(readme, name) != table:
+            stale.append(name)
+            readme = with_table(readme, table, name)
+    if args.write:
+        README_PATH.write_text(readme, encoding="utf-8")
+        print("README.md updated" if stale else "README.md was already up to date")
+    elif args.check and stale:
+        print(
+            "README.md does not match benchmarks/results.json. "
+            "Run: python -m benchmarks.table --write",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

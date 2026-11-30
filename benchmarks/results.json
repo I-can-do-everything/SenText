@@ -52,6 +52,28 @@
         "accuracy_two_way": 0.7511,
         "said_neutral": 0.3383
       }
+    },
+    "behaviour": {
+      "opposite_words": {
+        "cases": 16,
+        "passed": 11
+      },
+      "negation": {
+        "cases": 14,
+        "passed": 8
+      },
+      "unimportant": {
+        "cases": 12,
+        "passed": 11
+      },
+      "plain_facts": {
+        "cases": 12,
+        "passed": 9
+      },
+      "emotion_words": {
+        "cases": 12,
+        "passed": 10
+      }
     }
   }
 }

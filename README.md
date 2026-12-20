@@ -10,7 +10,22 @@ repo, from the tokenizer up.
 
 ## Try it
 
-From a clone of this repository:
+From a wheel (a release will have one attached; `uv build` makes one from a
+clone). Nothing but numpy and jinja2 comes with it:
+
+```bash
+uv tool install sentext-0.1.0-py3-none-any.whl
+```
+
+```bash
+sentext sample
+```
+
+```bash
+sentext profile sample.csv --date-column date -o out/
+```
+
+Or from a clone of this repository:
 
 ```bash
 uv sync
@@ -179,4 +194,5 @@ uv run ruff check . && uv run mypy
 
 ## Licence
 
-MIT
+MIT. The data every model was trained on, and the checks on its licences, are
+listed in `DATA.md`. The final check on those licences has not been done yet.

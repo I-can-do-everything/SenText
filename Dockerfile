@@ -10,8 +10,9 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_CACHE=1
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 # Exactly what the lock file says, with hashes checked. No training
-# packages: the image needs numpy, jinja2 and the web server, not PyTorch.
-RUN uv sync --locked --no-dev --extra web --no-editable
+# packages: the image needs numpy, jinja2, the web server and onnxruntime (to
+# run an encoder if one is in the package), not PyTorch.
+RUN uv sync --locked --no-dev --extra web --extra encoder --no-editable
 
 # Run as an ordinary user, so a bug in the app is not a bug with root.
 RUN useradd --create-home app

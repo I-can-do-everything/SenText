@@ -33,8 +33,6 @@ def test_kaggle_notebook_has_no_colab_parts() -> None:
 
 
 def test_kaggle_notebook_calls_modules_and_flags_that_exist() -> None:
-    from training.pretrain import TrainConfig  # noqa: F401
-
     everything = "\n".join(code_cells("pretrain_kaggle.ipynb"))
     for module in sorted(set(re.findall(r'"(training\.[a-z_]+)"', everything))):
         assert importlib.util.find_spec(module) is not None, module
